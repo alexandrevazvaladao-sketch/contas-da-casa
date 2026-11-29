@@ -54,5 +54,6 @@ async function paginado(path, key) {
   compras.sort((a, b) => (a.data < b.data ? 1 : -1));
   await ref.set({ atualizado: new Date().toISOString(), faturas, compras: compras.slice(0, 300), erros });
   console.log(`Open Finance: ${Object.keys(faturas).length} faturas · ${compras.length} compras · ${erros.length} erros`);
+  erros.forEach(e => console.log('Erro: ' + e));
   if (erros.length && !Object.keys(faturas).length && !compras.length) process.exit(1);
 })().catch(e => { console.error('Falhou:', e.message); process.exit(1); });
