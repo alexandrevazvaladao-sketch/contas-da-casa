@@ -9,6 +9,12 @@ const { PLUGGY_CLIENT_ID: cid, PLUGGY_CLIENT_SECRET: sec, PLUGGY_ITEMS: itemsEnv
 const iso = d => d.toISOString().slice(0, 10);
 
 async function api(path, key, body) {
+  for (let t = 1; ; t++) {
+    try { return await api1(path, key, body); }
+    catch (e) { if (t >= 4 || !/HTTP (5\d\d|429)/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 3000 * t)); }
+  }
+}
+async function api1(path, key, body) {
   const r = await fetch(API + path, body
     ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
     : { headers: { 'X-API-KEY': key, 'Content-Type': 'application/json' } });
