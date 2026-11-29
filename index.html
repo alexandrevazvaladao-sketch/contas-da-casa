@@ -249,7 +249,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.6';
+const APP_VERSION = 'v2026.11.29.8';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -944,6 +944,7 @@ function editaRapido(x){
     rec?null:h('div',{style:'display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0'},h('span',{style:'font-weight:600'},'📅 Vence todo dia'),fD),
     h('label',{class:'chk',style:'font-size:16px;padding:6px 0'},fRep,'🔁 Repetir todo mês'),
     h('label',{class:'f'},'Nome',fN),
+    (!rec&&x.cat==='Supermercado')?h('button',{class:'b sec full',type:'button',style:'margin:2px 0 10px',onclick:function(){closeSheet();S.tab='mercado';S.sub='';render();window.scrollTo(0,0)}},'🛒 Abrir lista de compras'):null,
     h('div',{class:'foot'},
       h('button',{class:'b red',style:'flex:0 0 auto',onclick:function(e){if(!e.target._c){e.target._c=1;e.target.textContent='Apagar?';return}setMonth(ym,monthLanc(ym).filter(function(y){return y.id!==x.id}));closeSheet();toast('Apagado.');render()}},'🗑'),
       h('button',{class:'b sec',style:'flex:0 0 auto',onclick:function(){closeSheet();openForm(Object.assign({},x,{_ym:ym}))}},'Mais…'),
@@ -2069,21 +2070,60 @@ function vFat(root){
 function mercTotal(){return S.merc.itens.reduce(function(s,x){return s+x.v*(x.q||1)},0)}
 function saveMerc(){S.merc.upd=Date.now();pref('merc',S.merc);if(db)save('mercado/atual',S.merc)}
 function gastoCat(ym,cat){return sum(calc(ym).all.filter(function(x){return x.tipo!=='receita'&&!x.prev&&x.cat===cat}))}
+/* Cada mês fica guardado: total de mercado, nota e lista (marcados ou não). O mês novo começa zerado, só com a meta. */
+function mesMerc(){return today().slice(0,7)}
+function viraMes(forcar){
+  var m=S.merc,cur=mesMerc();
+  if(!m.mes){m.mes=cur;saveMerc();return false}
+  if(m.mes===cur&&!forcar)return false;
+  var hist=Object.assign({},m.hist||{}),key=m.mes;
+  if((m.itens||[]).length||(m.lista||[]).length){
+    if(hist[key])key=key+'-2';
+    hist[key]={itens:m.itens||[],total:mercTotal(),limite:+m.limite||0,lista:m.lista||[],loja:m.loja||'',dataNota:m.dataNota||'',fechado:today()};
+  }
+  S.merc={itens:[],limite:m.limite,upd:0,lista:[],catalogo:m.catalogo||[],ultima:m.ultima||[],grupos:m.grupos||{},lojas:m.lojas||{},mes:cur,hist:hist};
+  saveMerc();return true;
+}
+function rotuloHist(k){return ymLabel(k.slice(0,7))+(k.length>7?' (2)':'')}
+function verHist(k){
+  var d=(S.merc.hist||{})[k];if(!d)return;
+  var L=d.lista||[],ok=L.filter(function(x){return x.ok}),falta=L.filter(function(x){return !x.ok});
+  var nodes=[h('h2',null,rotuloHist(k)),
+    h('div',{style:'font-size:22px;font-weight:800;margin:2px 0'},brlRaw(d.total||0)),
+    h('div',{class:'sub',style:'margin:0 0 10px'},(d.limite?'Meta '+brlRaw(d.limite)+' · ':'')+(d.itens||[]).length+' itens somados · '+ok.length+' de '+L.length+' da lista comprados'+(d.loja?' · '+d.loja:''))];
+  if((d.itens||[]).length)nodes.push(h('div',{class:'card',style:'padding:4px 12px;margin:0 0 10px;max-height:240px;overflow:auto'},d.itens.map(function(x,i){return h('div',{class:'it'},h('span',{class:'n'},'#'+(i+1)),h('div',{style:'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},x.n||'Item'),h('b',null,brlRaw((x.v||0)*(x.q||1))))})));
+  if(L.length)nodes.push(h('div',{class:'card',style:'padding:8px 12px;margin:0 0 10px;max-height:240px;overflow:auto'},
+    falta.map(function(x){return h('div',{style:'padding:4px 0'},'○ '+x.n)}).concat(ok.map(function(x){return h('div',{style:'padding:4px 0;color:#7be3b0'},'✓ '+x.n)}))));
+  nodes.push(h('button',{class:'b sec full',onclick:closeSheet},'Fechar'));
+  sheet(nodes);
+}
+function cardHist(){
+  var hist=S.merc.hist||{},ks=Object.keys(hist).sort().reverse();
+  var c=h('div',{class:'card',style:'margin-top:12px'},h('h3',{style:'margin:4px 0 8px'},'Meses anteriores'));
+  if(!ks.length)c.append(h('div',{class:'sub',style:'margin:0 0 8px'},'Quando o mês virar, o total, a nota e a lista ficam guardados aqui. O mês novo começa zerado, só com a meta.'));
+  ks.forEach(function(k){var d=hist[k],L=d.lista||[],ok=L.filter(function(x){return x.ok}).length;
+    c.append(h('div',{class:'it',style:'cursor:pointer',onclick:function(){verHist(k)}},h('div',{style:'flex:1'},h('div',{style:'font-weight:600'},rotuloHist(k)),h('div',{class:'sub',style:'margin:0'},ok+' de '+L.length+' da lista · '+(d.itens||[]).length+' itens')),h('b',null,brlRaw(d.total||0))))});
+  c.append(h('button',{class:'b sec full',type:'button',style:'margin-top:8px',onclick:function(e){if(!e.target._c){e.target._c=1;e.target.textContent='Fechar o mês e começar do zero?';return}viraMes(true);vib();toast('Mês guardado. Lista nova.');render()}},'Fechar o mês e começar um novo'));
+  return c;
+}
 function vMercado(root){
+  viraMes();
   var tot=mercTotal(),n=S.merc.itens.reduce(function(s,x){return s+(x.q||1)},0);
   var meta=+metasDo(S.ym)['Supermercado']||0,ja=gastoCat(S.ym,'Supermercado');
   var lim=+S.merc.limite||0;
-  var resta=lim>0?lim-tot:(meta>0?meta-ja-tot:null);
-  var base=lim>0?lim:(meta>0?meta-ja:0);
-  var pct=base>0?Math.min(100,tot/base*100):0,col=resta==null?'#9fb4ff':resta<0?'#ff8a8a':pct>80?'#ffd27a':'#7be3b0';
+  var prevMes=sum(calc(S.ym).all.filter(function(x){return x.tipo!=='receita'&&x.prev&&x.cat==='Supermercado'}).map(function(x){return {valor:(+x.valor||0)+(+x.usado||0)}}));
+  var plano=meta>0?meta:(prevMes>0?prevMes:lim);   // o previsto do mês é fixo; só o "já gastou" sobe
+  var resta=plano>0?plano-ja-tot:null;
+  var base=plano;
+  var pct=base>0?Math.min(100,(ja+tot)/base*100):0,col=resta==null?'#9fb4ff':resta<0?'#ff8a8a':pct>80?'#ffd27a':'#7be3b0';
   var hero=h('div',{class:'hero',style:'cursor:pointer',onclick:function(){S.editLim=true;render()}},
     h('div',{class:'mtot'},h('div',null,h('small',null,'Total da compra · '+n+' ite'+(n===1?'m':'ns')),h('div',{class:'big',style:'margin:2px 0 0'},brlRaw(tot))),
       resta!=null?h('div',{style:'text-align:right'},h('small',null,resta<0?'Passou':'Ainda dá'),h('b',{style:'display:block;font-size:20px;color:'+col},brlRaw(Math.abs(resta)))):null),
     base>0?h('div',{class:'bar',style:'background:rgba(255,255,255,.2);margin-top:10px'},h('i',{style:'width:'+pct+'%;background:'+col})):null,
-    h('div',{class:'cmp'},(lim>0?'Limite desta compra: '+brlRaw(lim):(meta>0?'Meta do mês '+brlRaw(meta)+' · já gasto '+brlRaw(ja):'Sem limite definido'))+'  ·  ✎ toque para trocar'));
+    h('div',{class:'cmp'},(plano>0?ymLabel(S.ym)+': já gastou '+brlRaw(ja)+' de '+brlRaw(plano):'Sem limite definido')+'  ·  ✎ toque para trocar'));
   root.append(hero);
   // limite rápido
-  if((!lim&&!meta&&!S.merc.semLimite)||S.editLim){
+  if((!plano&&!S.merc.semLimite)||S.editLim){
     var li=h('input',{type:'text',inputmode:'decimal',placeholder:'Ex.: 400,00',value:lim?String(lim).replace('.',','):''});
     root.append(h('div',{class:'card'},h('h3',null,'Quanto pode gastar nesta compra?'),h('div',{style:'display:flex;gap:8px'},li,h('button',{class:'b',style:'flex:0 0 auto',onclick:function(){S.merc.limite=parseVal(li.value);S.merc.semLimite=!S.merc.limite;S.editLim=false;saveMerc();render()}},'OK')),
       h('div',{class:'acts',style:'margin:8px 0 0'},h('button',{class:'b sec',onclick:function(){S.merc.limite=0;S.merc.semLimite=true;S.editLim=false;saveMerc();render()}},meta?'Usar meta do mês':'Sem limite'),S.editLim?h('button',{class:'b sec',onclick:function(){S.editLim=false;render()}},'Cancelar'):null),
@@ -2119,6 +2159,7 @@ function vMercado(root){
     root.append(cl);
   }
   root.append(cardLista());
+  root.append(cardHist());
   root.append(h('div',{class:'hint',style:'text-align:center'},db?'A compra fica salva no celular e sincroniza com o do seu par quando houver sinal.':'Salvo neste aparelho.',' ',h('a',{style:'color:var(--acc);cursor:pointer',onclick:function(){S.editLim=true;render()}},'Mudar limite')));
 }
 /* Itens que já compraram (das notas lidas) viram sugestões para montar a lista do próximo mês com um toque */
@@ -2307,7 +2348,7 @@ function finalizarMerc(){
       var data=dt.value||today(),ym=data.slice(0,7);
       var o={id:uid(),loja:S.merc.loja||'',nota:!!(S.notaFotos&&S.notaFotos.length),desc:d.value.trim()||'Mercado',valor:Math.round(tot*100)/100,tipo:'despesa',cat:st.cat,fonte:st.fonte,pessoa:st.pessoa,data:data,venc:'',pago:true,fixa:false,orig:'mercado',
         itens:S.merc.itens.map(function(x){var o={n:x.n||'',v:x.v,q:x.q||1};if(x.n)o.g=grupoItem(x.n);return o})};
-      setMonth(ym,monthLanc(ym).concat([o]));if(o.nota){salvaFotoNota(o.id,S.notaFotos);S.notaFotos=null}S.merc={itens:[],limite:S.merc.limite,upd:0,lista:S.merc.lista||[],catalogo:S.merc.catalogo||[],ultima:S.merc.ultima||[],grupos:S.merc.grupos||{},lojas:S.merc.lojas||{}};saveMerc();closeSheet();vib();
+      setMonth(ym,monthLanc(ym).concat([o]));if(o.nota){salvaFotoNota(o.id,S.notaFotos);S.notaFotos=null}S.merc={itens:[],limite:S.merc.limite,upd:0,lista:S.merc.lista||[],catalogo:S.merc.catalogo||[],ultima:S.merc.ultima||[],grupos:S.merc.grupos||{},lojas:S.merc.lojas||{},mes:S.merc.mes,hist:S.merc.hist||{}};saveMerc();closeSheet();vib();
       toast('Compra de '+brlRaw(o.valor)+' lançada em '+st.cat+'.');render();
     }},'Lançar compra'))]);
 }
@@ -2480,7 +2521,7 @@ function startSubs(){
   var lim=setTimeout(function(){if(!S.loaded)toast('Demorando para conectar. Os dados podem estar desatualizados.')},10000);
   function done(){S.loaded=true;clearTimeout(lim);updateHeader();processaAuto()}
   subsOff.push(db.doc('casa/config').onSnapshot(function(s){if(s.exists){S.config=mergeCfg(s.data())}softRender()},function(){}));
-  subsOff.push(db.doc('mercado/atual').onSnapshot(function(s){if(!s.exists)return;var r=s.data();if((r.upd||0)>(S.merc.upd||0)){S.merc={itens:r.itens||[],limite:r.limite||0,upd:r.upd||0,loja:r.loja,dataNota:r.dataNota,lista:r.lista||[],catalogo:r.catalogo||[],ultima:r.ultima||[],grupos:r.grupos||{},lojas:r.lojas||{}};pref('merc',S.merc);softRender()}
+  subsOff.push(db.doc('mercado/atual').onSnapshot(function(s){if(!s.exists)return;var r=s.data();if((r.upd||0)>(S.merc.upd||0)){S.merc={itens:r.itens||[],limite:r.limite||0,upd:r.upd||0,loja:r.loja,dataNota:r.dataNota,lista:r.lista||[],catalogo:r.catalogo||[],ultima:r.ultima||[],grupos:r.grupos||{},lojas:r.lojas||{},mes:r.mes,hist:r.hist||{}};pref('merc',S.merc);softRender()}
     else if((S.merc.upd||0)>(r.upd||0)&&!s.metadata.hasPendingWrites)save('mercado/atual',S.merc)},function(){}));
   subsOff.push(db.collection('inbox').onSnapshot(function(q){if(!S.loaded)return;q.docs.forEach(function(d){var r=d.data()||{};if(lancarAuto({valor:r.valor,desc:r.desc,cartao:r.cartao,quando:r.quando,id:'i'+d.id}))try{db.doc('inbox/'+d.id).delete()}catch(e){}})},function(){}));
   subsOff.push(db.doc('casa/parcelas').onSnapshot(function(s){S.parcelas=s.exists?(s.data().itens||[]):[];softRender()},function(){}));
