@@ -249,7 +249,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.5';
+const APP_VERSION = 'v2026.11.29.6';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -615,7 +615,13 @@ function fixGuardadoDez(){
   S.config.guardado={valor:144,em:today()};S.config.migracoes=mg.concat(['guardado-144-dez']);saveConfig();
 }
 function vencNubank(){var mg=S.config.migracoes||[];if(mg.indexOf('venc-nubank-casal-8')>=0)return;var vd=Object.assign({},S.config.vencDia||{});if(!vd['fatura:Nubank Casal'])vd['fatura:Nubank Casal']=8;S.config.vencDia=vd;S.config.migracoes=mg.concat(['venc-nubank-casal-8']);saveConfig()}
-function processaAuto(){ajustesUnicos();fixGuardadoDez();vencNubank();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function bancoNubank(){ // totais reais das faturas do Nubank Casal (tela do app do banco), para o app conferir sozinho
+  var mg=S.config.migracoes||[];if(mg.indexOf('banco-nc-2026-11-29')>=0)return;
+  var T={'2026-12':6478.97,'2027-01':4164.08,'2027-02':2955.29,'2027-03':2532.22,'2027-04':2488.89,'2027-05':2372.35,'2027-06':1573.99,'2027-07':1476.69,'2027-08':1476.69,'2027-09':1178.69,'2027-10':1063.69};
+  var bf=Object.assign({},S.config.bancoFatura||{});Object.keys(T).forEach(function(k){bf[k+'|Nubank Casal']={v:T[k],em:today()}});
+  S.config.bancoFatura=bf;S.config.migracoes=mg.concat(['banco-nc-2026-11-29']);saveConfig();
+}
+function processaAuto(){ajustesUnicos();fixGuardadoDez();vencNubank();bancoNubank();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
