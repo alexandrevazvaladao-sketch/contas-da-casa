@@ -249,7 +249,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.10';
+const APP_VERSION = 'v2026.11.29.11';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -2232,24 +2232,33 @@ function limpaNome(n){
   var o=[];p.forEach(function(w){if(!w)return;if(/\d/.test(w))return;var k=semAc(w);if(ABREV.hasOwnProperty(k)){if(ABREV[k])o.push(ABREV[k]);return}o.push(w)});
   var t=o.join(' ').replace(/\bde de\b/g,'de').trim();return t?t.charAt(0).toUpperCase()+t.slice(1):nomeItem(n);
 }
-function popItens(ym){
+function popItens(ym,aba){
   var notas=monthLanc(ym).filter(function(l){return l.orig==='mercado'&&Array.isArray(l.itens)&&l.itens.length});
   var gasto=gastoCat(ym,'Supermercado'),L=(S.merc.lista||[]),falta=L.filter(function(x){return !x.ok}),ok=L.filter(function(x){return x.ok});
-  var nodes=[h('h2',null,'Mercado · '+ymLabel(ym)),h('div',{style:'font-size:22px;font-weight:800;margin:2px 0'},brlRaw(gasto)),h('div',{class:'sub',style:'margin:0 0 10px'},'gasto em Supermercado neste mês')];
-  if(!notas.length)nodes.push(h('div',{class:'card',style:'padding:12px;margin:0 0 10px'},h('div',{style:'font-weight:600;margin-bottom:4px'},'Sem itens detalhados neste mês'),h('div',{class:'sub',style:'margin:0'},'Quando você mandar a foto da nota, os itens, valores e quantidades aparecem aqui.')));
-  notas.forEach(function(l){
-    var tot=l.itens.reduce(function(a,x){return a+(x.v||0)*(x.q||1)},0);
-    var dn=l.dataNota||l.data||'',dd=dn.slice(8,10)+'/'+dn.slice(5,7);
-    nodes.push(h('div',{class:'card',style:'padding:6px 12px;margin:0 0 10px;max-height:300px;overflow:auto'},
-      h('div',{style:'display:flex;justify-content:space-between;font-weight:700;padding:6px 0'},h('span',null,(l.loja||'Mercado')+' · '+dd+' · '+l.itens.length+' itens'),h('span',null,brlRaw(l.valor||tot))),
-      l.itens.map(function(x){var q=x.q||1,neg=(x.v||0)<0;return h('div',{style:'display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid rgba(255,255,255,.08)'},
-        h('div',{style:'min-width:0'},h('div',{style:'overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},(x.n&&x.n!==x.n.toUpperCase()&&!/\d/.test(x.n)?x.n:limpaNome(x.n))||'Desconto'),q>1?h('div',{class:'sub',style:'margin:0'},q+' × '+brlRaw(x.v||0)):null),
-        h('b',{style:neg?'color:#7be3b0':''},brlRaw((x.v||0)*q)))})));
-  });
-  if(L.length)nodes.push(h('div',{class:'card',style:'padding:8px 12px;margin:0 0 10px;max-height:220px;overflow:auto'},h('div',{style:'font-weight:700;margin-bottom:4px'},'Lista de compras · '+ok.length+' de '+L.length+' comprados'),
-    falta.map(function(x){return h('div',{style:'padding:3px 0'},'○ '+x.n)}).concat(ok.map(function(x){return h('div',{style:'padding:3px 0;color:#7be3b0'},'✓ '+x.n)}))));
-  nodes.push(h('button',{class:'b sec full',type:'button',style:'margin-bottom:8px',onclick:function(){closeSheet();S.tab='mercado';S.sub='';render();window.scrollTo(0,0)}},'Ir para a aba Mercado'));
-  nodes.push(h('button',{class:'b full',onclick:closeSheet},'Fechar'));
+  aba=aba||'itens';
+  var nItens=notas.reduce(function(a,l){return a+l.itens.length},0);
+  var box=h('div',null);
+  function tab(k,t){return h('button',{type:'button',style:'flex:1;padding:9px 6px;border:0;border-radius:10px;font-weight:700;font-size:14px;color:#fff;background:'+(aba===k?'#8a2be2':'transparent'),onclick:function(){popItens(ym,k)}},t)}
+  var nodes=[h('h2',null,'Mercado · '+ymLabel(ym)),h('div',{style:'font-size:22px;font-weight:800;margin:2px 0'},brlRaw(gasto)),h('div',{class:'sub',style:'margin:0 0 10px'},'gasto em Supermercado neste mês'),
+    h('div',{style:'display:flex;gap:4px;padding:4px;margin:0 0 10px;border-radius:14px;background:rgba(255,255,255,.07)'},tab('itens','Itens da nota'+(nItens?' ('+nItens+')':'')),tab('lista','Lista'+(L.length?' ('+falta.length+' faltam)':''))),box];
+  if(aba==='itens'){
+    if(!notas.length)box.append(h('div',{class:'card',style:'padding:12px;margin:0 0 10px'},h('div',{style:'font-weight:600;margin-bottom:4px'},'Sem itens detalhados neste mês'),h('div',{class:'sub',style:'margin:0'},'Quando você mandar a foto da nota, os itens, valores e quantidades aparecem aqui.')));
+    notas.forEach(function(l){
+      var tot=l.itens.reduce(function(a,x){return a+(x.v||0)*(x.q||1)},0);
+      var dn=l.dataNota||l.data||'',dd=dn.slice(8,10)+'/'+dn.slice(5,7);
+      box.append(h('div',{class:'card',style:'padding:6px 12px;margin:0 0 10px'},
+        h('div',{style:'display:flex;justify-content:space-between;font-weight:700;padding:6px 0'},h('span',null,(l.loja||'Mercado')+' · '+dd),h('span',null,brlRaw(l.valor||tot))),
+        l.itens.map(function(x){var q=x.q||1,neg=(x.v||0)<0;return h('div',{style:'display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid rgba(255,255,255,.08)'},
+          h('div',{style:'min-width:0'},h('div',null,(x.n&&x.n!==x.n.toUpperCase()&&!/\d/.test(x.n)?x.n:limpaNome(x.n))||'Desconto'),q>1?h('div',{class:'sub',style:'margin:0'},q+' × '+brlRaw(x.v||0)):null),
+          h('b',{style:neg?'color:#7be3b0;white-space:nowrap':'white-space:nowrap'},brlRaw((x.v||0)*q)))})));
+    });
+  }else{
+    if(!L.length)box.append(h('div',{class:'card',style:'padding:12px;margin:0 0 10px'},h('div',{class:'sub',style:'margin:0'},'A lista deste mês está vazia. Os itens entram quando você mandar uma nota.')));
+    else box.append(h('div',{class:'card',style:'padding:8px 12px;margin:0 0 10px'},h('div',{style:'font-weight:700;margin-bottom:4px'},ok.length+' de '+L.length+' comprados'),
+      falta.map(function(x){return h('div',{style:'padding:4px 0'},'○ '+x.n)}).concat(ok.map(function(x){return h('div',{style:'padding:4px 0;color:#7be3b0'},'✓ '+x.n)}))));
+  }
+  box.append(h('button',{class:'b sec full',type:'button',style:'margin-bottom:8px',onclick:function(){closeSheet();S.tab='mercado';S.sub='';render();window.scrollTo(0,0)}},'Ir para a aba Mercado'));
+  box.append(h('button',{class:'b full',onclick:closeSheet},'Fechar'));
   sheet(nodes);
 }
 function nomeItem(n){n=String(n||'').replace(/\s+/g,' ').trim().toLowerCase();return n?n.charAt(0).toUpperCase()+n.slice(1):''}
