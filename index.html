@@ -249,7 +249,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.4';
+const APP_VERSION = 'v2026.11.29.5';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -597,6 +597,7 @@ function lancarAuto(r){
 window.lancarAuto=function(r){return lancarAuto(r)};
 function ajustesUnicos(){ // correções pontuais, cada uma entra uma vez só (id fixo)
   var A=[{ym:'2026-12',it:{id:'ajuste-centavos-nc-2026-12',desc:'Ajuste de centavos (igual ao app do Nubank)',valor:0.02,tipo:'despesa',cat:'Taxas',fonte:'Nubank Casal',pessoa:'Casal',data:'2026-11-30',pago:false,fixa:false,orig:'fatura'}},{ym:'2027-01',force:true,it:{id:'ajuste-centavos-nc-2027-01',desc:'Ajuste de centavos (igual ao app do Nubank)',valor:-0.24,tipo:'despesa',cat:'Taxas',fonte:'Nubank Casal',pessoa:'Casal',data:'2026-12-31',pago:false,fixa:false,orig:'manual'}},{ym:'2027-02',force:true,it:{id:'ajuste-centavos-nc-2027-02',desc:'Ajuste de centavos (igual ao app do Nubank)',valor:-0.22,tipo:'despesa',cat:'Taxas',fonte:'Nubank Casal',pessoa:'Casal',data:'2027-01-31',pago:false,fixa:false,orig:'manual'}}];
+  [['2027-01','b',0.02,'2026-12-31'],['2027-03','',-0.20,'2027-02-28'],['2027-04','',-0.20,'2027-03-31'],['2027-05','',-0.20,'2027-04-30'],['2027-06','',-0.13,'2027-05-31'],['2027-07','',-0.13,'2027-06-30'],['2027-08','',-0.13,'2027-07-31'],['2027-09','',-0.13,'2027-08-31'],['2027-10','',-0.13,'2027-09-30'],['2027-11','',-0.13,'2027-10-31']].forEach(function(z){A.push({ym:z[0],force:true,it:{id:'ajuste-centavos-nc-'+z[0]+z[1],desc:'Ajuste de centavos (igual ao app do Nubank)',valor:z[2],tipo:'despesa',cat:'Taxas',fonte:'Nubank Casal',pessoa:'Casal',data:z[3],pago:false,fixa:false,orig:'manual'}})});
   Object.keys(S.months).filter(function(k){return k>=INICIO}).forEach(function(k){
     var L=monthLanc(k);if(!L.some(function(x){return x.desc==='Energia/Água'}))return;
     var N=[],ids={};L.forEach(function(x){ids[x.id]=1});L.forEach(function(x){if(x.desc!=='Energia/Água'){N.push(x);return}if(ids[x.id+'-agua'])return;
