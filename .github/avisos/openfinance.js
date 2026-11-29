@@ -42,13 +42,16 @@ async function paginado(path, key) {
   for (const it of itens) {
     try {
       const contas = (await api('/accounts?itemId=' + encodeURIComponent(it.id), apiKey)).results || [];
+      console.log('Diag ' + it.fonte + ': ' + contas.length + ' contas [' + contas.map(c => c.type + '/' + c.subtype).join(', ') + ']');
       for (const c of contas.filter(c => c.type === 'CREDIT')) {
-        for (const b of await paginado('/bills?accountId=' + c.id, apiKey)) {
+        const bs = await paginado('/bills?accountId=' + c.id, apiKey); console.log('Diag faturas: ' + bs.length);
+        for (const b of bs) {
           if (!b.dueDate || !(b.totalAmount > 0)) continue;
           const venc = String(b.dueDate).slice(0, 10), fecha = b.billClosingDate ? String(b.billClosingDate).slice(0, 10) : '';
           faturas[venc.slice(0, 7) + '|' + it.fonte] = { v: Math.round(b.totalAmount * 100) / 100, venc, fecha, fechada: !!fecha && fecha <= hoje };
         }
-        for (const t of await paginado('/transactions?accountId=' + c.id + '&from=' + desde, apiKey)) {
+        const ts = await paginado('/transactions?accountId=' + c.id + '&from=' + desde, apiKey); console.log('Diag movimentos: ' + ts.length);
+        for (const t of ts) {
           const d = String(t.date || '').slice(0, 10), v = Math.abs(+t.amount || 0);
           if (!d || !v || t.type === 'CREDIT') continue;                         // pagamentos da fatura e estornos não são compra
           const m = t.creditCardMetadata || {};
