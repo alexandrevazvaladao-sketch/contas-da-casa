@@ -249,7 +249,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.27.4';
+const APP_VERSION = 'v2026.11.29.1';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -899,6 +899,7 @@ function vAssin(root){
 /* Toque numa conta: muda só o valor (e se está paga), sem formulário grande. */
 function editaRapido(x){
   if(x.proj){var p=S.parcelas.filter(function(q){return q.id===x.pid})[0];if(p)openParc(p);return}
+  var usado0=x.usado||0;
   if(x.usado)x=Object.assign({},x,{valor:Math.round((x.valor+x.usado)*100)/100,usado:0});
   var ym=S.ym,rec=x.tipo!=='despesa';
   if(x.virt){var mp=materializa(ym);x=monthLanc(ym).filter(function(y){return y.id===mp[x.id]})[0];if(!x)return}
@@ -919,8 +920,18 @@ function editaRapido(x){
     if(fR.checked)prox.forEach(function(k){setMonth(k,monthLanc(k).map(function(y){return (y.desc===antigo&&y.tipo===x.tipo&&y.orig!=='fatura')?Object.assign({},y,{valor:v,desc:nome}):y}))});
     vib();closeSheet();toast('Salvo: '+nome+' '+brlRaw(v)+(fR.checked?' (e nos próximos meses)':''));render();
   }
+  var resumo=null;
+  if(usado0>0&&!rec){
+    var rPrev=h('b',null),rResta=h('b',null),rBox=h('div',{style:'margin:2px 0 12px;padding:10px 12px;border-radius:14px;background:var(--card2,rgba(255,255,255,.06));font-size:15px;line-height:1.7'},
+      h('div',{style:'display:flex;justify-content:space-between'},h('span',null,'Previsto'),rPrev),
+      h('div',{style:'display:flex;justify-content:space-between'},h('span',null,'Já gastou'),h('b',null,brl(usado0))),
+      h('div',{style:'display:flex;justify-content:space-between;border-top:1px solid rgba(255,255,255,.12);margin-top:4px;padding-top:4px'},h('span',null,'Ainda pode gastar'),rResta));
+    var atualizaResumo=function(){var pv=parseVal(fV.value)||0,r=Math.round((pv-usado0)*100)/100;rPrev.textContent=brl(pv);rResta.textContent=r<0?'estourou '+brl(-r):brl(r);rResta.style.color=r<0?'#ff6b6b':'#34d399'};
+    fV.addEventListener('input',atualizaResumo);atualizaResumo();resumo=rBox;
+  }
   sheet([h('h2',null,(x.desc||'').replace(/ \(previsto\)$/,'')),
     h('div',{class:'amt'},h('span',null,'R$'),fV),
+    resumo,
     rec?null:h('label',{class:'chk',style:'font-size:17px;padding:8px 0'},fP,'Já paguei'),
     prox.length?h('label',{class:'chk'},fR,'Usar esse valor também em '+prox.map(function(k){return MES3[+k.split('-')[1]-1]}).join(', ')):null,
     rec?null:h('div',{style:'display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0'},h('span',{style:'font-weight:600'},'📅 Vence todo dia'),fD),
