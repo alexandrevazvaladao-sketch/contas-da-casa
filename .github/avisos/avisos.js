@@ -80,8 +80,14 @@ const ehCartao = f => !!f && !/boleto|pix/i.test(f);
       for (const ym of [ymHoje, ymAdd(ymHoje, 1)]) {
         const venc = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1, V));
         const fecha = iso(new Date(venc.getTime() - 7 * 864e5)), em2 = iso(new Date(new Date(fecha + 'T00:00:00Z').getTime() - 2 * 864e5));
-        if (hoje === em2) fila.push({ para: 'todos', title: 'Fatura ' + fo + ' fecha em 2 dias', body: 'Compras a partir de ' + fecha.slice(8) + '/' + fecha.slice(5, 7) + ' já caem na fatura seguinte.', tag: 'fecha-' + fo });
-        if (hoje === fecha) fila.push({ para: 'todos', title: 'Fatura ' + fo + ' fechou', body: 'Hoje é o melhor dia de compra: o que comprar agora só vence no mês seguinte.', tag: 'fecha-' + fo });
+        const dm = d => d.slice(8) + '/' + d.slice(5, 7);                       // 2026-12-01 -> 01/12
+        const L = (docs[ym] && docs[ym].lanc) || [];
+        const tot = L.filter(x => x.fonte === fo && x.tipo === 'despesa' && !x.prev).reduce((a, x) => a + (+x.valor || 0), 0);
+        const mesF = MESES[+ym.slice(5) - 1], mesP = MESES[+ymAdd(ym, 1).slice(5) - 1], vencP = String(V).padStart(2, '0') + '/' + ymAdd(ym, 1).slice(5);
+        const linha1 = 'Fatura de ' + mesF + (tot > 0 ? ': ' + brl(tot) : '') + ' · vence ' + dm(iso(venc)) + '.';
+        // título curto (o iPhone corta em ~30 caracteres): o resto vai no corpo
+        if (hoje === em2) fila.push({ para: 'todos', title: fo + ' fecha em 2 dias', body: linha1 + '\nCompras a partir de ' + dm(fecha) + ' vão para a fatura de ' + mesP + ' (vence ' + vencP + ').', tag: 'fecha-' + fo });
+        if (hoje === fecha) fila.push({ para: 'todos', title: fo + ' fechou hoje', body: linha1 + '\nO que comprar agora só vence em ' + vencP + '.', tag: 'fecha-' + fo });
       }
     });
     est.diario = hoje;
