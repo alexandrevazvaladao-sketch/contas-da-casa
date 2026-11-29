@@ -95,6 +95,14 @@ main{flex:1 0 auto;width:100%;box-sizing:border-box}
 .card h3 a{font-size:14px}.card h3>span:last-child:not(.emj){font-size:15px;font-weight:600}
 .tags{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:12px -2px 0;padding:0 2px}.tags::-webkit-scrollbar{display:none}.tagc{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;background:var(--chip);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--mut);white-space:nowrap}.tagc b{color:var(--tx);font-weight:600}
 .sub{color:var(--mut);font-size:14px;margin:-6px 0 8px}
+.ml{display:flex;align-items:center;margin:10px 2px 4px}.ml .d{width:14px;height:14px;border-radius:50%;box-sizing:border-box;flex:0 0 auto;border:2px dashed var(--mut)}
+.ml .d.ok{background:var(--ok);border:0}.ml .d.now{background:var(--acc);border:0;box-shadow:0 0 0 4px rgba(138,43,226,.25)}.ml .l{flex:1;height:3px;background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 12px)}.ml .l.ok{background:var(--acc)}
+.mlb{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);font-weight:600;margin:0 0 6px}
+.tl{padding:0 2px;margin-top:6px}.tl .ti{display:flex;gap:14px}.tl .rl{display:flex;flex-direction:column;align-items:center;width:26px;flex:0 0 26px}
+.tl .dt{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--chip);color:var(--mut);flex:0 0 auto}
+.tl .dt .icn{width:14px;height:14px;margin:0;vertical-align:0}.tl .dt.ok{background:var(--ok);color:#0b0b10}.tl .dt.mk{background:var(--acc);color:#fff}.tl .dt.pv{background:transparent;border:2px dashed var(--mut);box-sizing:border-box}
+.tl .ln{flex:1;width:2px;min-height:30px;background:var(--acc)}.tl .ln.pv{background:repeating-linear-gradient(var(--line) 0 6px,transparent 6px 12px)}
+.tl .tx{padding-bottom:18px;min-width:0;flex:1}.tl .d{font-size:12px;color:var(--mut);font-weight:600}.tl .t{font-size:16px;font-weight:700;margin-top:2px}.tl .sb{font-size:14px;color:var(--mut);margin-top:2px}.tl .ti.pv .t{color:var(--mut)}.tl .ti.cl{cursor:pointer}
 .cofre{padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}.cofre:last-child{border-bottom:0}.cofre .cn{font-size:15px;font-weight:600}.cofre .s{font-size:13px;color:var(--mut)}.cofre .v{font-weight:600}
 .kvs{margin-top:12px;border-top:1px solid var(--line);padding-top:6px}
 .kv{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;font-size:14px}.kv>span{color:var(--mut);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kv>b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -254,7 +262,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.13';
+const APP_VERSION = 'v2026.11.29.14';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -1903,19 +1911,64 @@ function vNomes(root){
 // Cofrinhos: dinheiro separado para um objetivo. Guardar = lançamento "Guardar" com o cofrinho; usar = valor negativo.
 function cofrinhos(){return (S.config.cofrinhos||[]).filter(function(c){return c&&c.id})}
 function saldoCofre(id){var t=0;Object.keys(S.months).forEach(function(k){monthLanc(k).forEach(function(x){if(x.tipo==='investimento'&&x.cofre===id)t+=+x.valor||0})});return Math.round(t*100)/100}
+
+// Linha do tempo compacta no cartão do cofrinho: um ponto por mês até o prazo (verde = guardou, roxo = mês atual, pontilhado = falta).
+function miniLinhaCofre(cf){
+  if(!(+cf.meta)||!cf.prazo)return null;
+  var dep={},first=null;Object.keys(S.months).forEach(function(k){monthLanc(k).forEach(function(x){if(x.tipo==='investimento'&&x.cofre===cf.id&&(+x.valor||0)>0){dep[k]=1;if(!first||k<first)first=k}})});
+  var cur=ymNow()<INICIO?INICIO:ymNow(),ini=first&&first<cur?first:cur,n=ymDiff(ini,cf.prazo)+1;
+  if(n<2||n>7)return null;
+  var ms=[];for(var i=0;i<n;i++)ms.push(ymAdd(ini,i));
+  var row=h('div',{class:'ml'}),lab=h('div',{class:'mlb'});
+  ms.forEach(function(m,i){var est=dep[m]?'ok':(m===cur?'now':'');
+    if(i>0)row.append(h('div',{class:'l'+(dep[m]||(dep[ms[i-1]]&&m<=cur)?' ok':'')}));
+    row.append(h('div',{class:'d '+est}));
+    lab.append(h('span',null,MESES[+m.slice(5)-1].slice(0,3)))});
+  return h('div',null,row,lab);
+}
 function cardCofrinhos(){
   var cs=cofrinhos();var c=h('div',{class:'card'},h('h3',null,'Cofrinhos',h('a',{onclick:function(){editaCofre(null)}},'+ Novo')));
   if(!cs.length){c.append(h('div',{class:'sub',style:'margin:0 0 10px'},'Junte dinheiro para um objetivo e veja quanto falta.'),h('button',{class:'b sec full',onclick:function(){editaCofre({nome:'Enxoval da Agnes'})}},'Criar o primeiro cofrinho'));return c}
   cs.forEach(function(cf){
     var s=saldoCofre(cf.id),m=+cf.meta||0,p=m?Math.min(100,s/m*100):0,falta=Math.max(0,m-s);
-    var mesesAte=cf.prazo?Math.max(1,ymDiff(ymNow(),cf.prazo)+1):0,porMes=mesesAte&&falta?falta/mesesAte:0;
+    var mesesAte=cf.prazo?Math.max(1,ymDiff(ymNow()<INICIO?INICIO:ymNow(),cf.prazo)+1):0,porMes=mesesAte&&falta?falta/mesesAte:0;
     c.append(h('div',{class:'cofre',onclick:function(){abreCofre(cf)}},
       h('div',{style:'display:flex;justify-content:space-between;align-items:baseline;gap:10px'},h('b',{class:'cn'},cf.nome),h('span',{class:'v'},brl(s))),
-      m?h('div',{class:'bar',style:'height:8px;margin:8px 0 6px'},h('i',{style:'width:'+p+'%;background:'+(p>=100?'var(--ok)':'var(--acc)')})):null,
+      m?(miniLinhaCofre(cf)||h('div',{class:'bar',style:'height:8px;margin:8px 0 6px'},h('i',{style:'width:'+p+'%;background:'+(p>=100?'var(--ok)':'var(--acc)')}))):null,
       h('div',{class:'s',style:'display:flex;justify-content:space-between;gap:8px'},h('span',null,m?(p>=100?'Meta atingida':'Faltam '+brl(falta)):'Sem meta'),h('span',null,m?Math.round(p)+'% de '+brl(m):'')),
       porMes?h('div',{class:'s',style:'margin-top:2px'},brl(porMes)+' por mês até '+MESES[+cf.prazo.slice(5)-1].slice(0,3).toLowerCase()+'/'+cf.prazo.slice(2,4)):null));
   });
   return c;
+}
+
+// Linha do tempo do cofrinho: o que já aconteceu (depósitos, marcos de 25/50/75/100%) e o que falta até o prazo, no ritmo necessário.
+function linhaTempoCofre(cf){
+  var mov=[];Object.keys(S.months).forEach(function(k){monthLanc(k).forEach(function(x){if(x.tipo==='investimento'&&x.cofre===cf.id)mov.push(Object.assign({},x,{_ym:k}))})});
+  mov.sort(function(a,b){return ((a.data||a._ym+'-01')+a.id)<((b.data||b._ym+'-01')+b.id)?-1:1});
+  var m=+cf.meta||0,tot=0,ev=[],ja={},MK=[[25,'Um quarto do caminho'],[50,'Metade do caminho'],[75,'Três quartos do caminho'],[100,'Meta batida']];
+  var pc=function(t){return m?' · '+Math.min(100,Math.round(t/m*100))+'%':''};
+  function marcos(prev,data){if(!m)return;MK.forEach(function(k){if(!ja[k[0]]&&tot>=m*k[0]/100-0.005){ja[k[0]]=1;ev.push({tipo:'mk',pv:prev,data:data,t:k[1],sb:(prev?'Total previsto ':'Total ')+brl(tot)})}})}
+  if(cf.criado)ev.push({tipo:'novo',data:isoToBR(cf.criado),t:'Cofrinho criado',sb:m?'Meta '+brl(m)+(cf.prazo?' até '+ymLabel(cf.prazo).toLowerCase():''):''});
+  mov.forEach(function(x){var v=+x.valor||0;tot+=v;
+    ev.push({tipo:'mov',x:x,neg:v<0,data:(x.data?isoToBR(x.data):ymLabel(x._ym))+pc(tot),t:(v<0?'Usou ':'Guardou ')+brl(Math.abs(v)),sb:'Total '+brl(tot)});
+    marcos(false,x.data?isoToBR(x.data):ymLabel(x._ym))});
+  if(m&&cf.prazo&&tot<m-0.005){
+    var i0=ymNow()<INICIO?INICIO:ymNow(),n=Math.max(1,ymDiff(i0,cf.prazo)+1),falta=m-tot,porMes=falta/n;
+    for(var i=0;i<n&&i<24;i++){var ym=ymAdd(i0,i),dep=i===n-1?m-tot:porMes;tot+=dep;
+      ev.push({tipo:'prev',data:ymLabel(ym)+' · previsto'+pc(tot),t:'Guardar '+brl(dep),sb:'Total previsto '+brl(tot)});
+      marcos(true,ymLabel(ym))}
+  }
+  if(m&&cf.prazo)ev.push({tipo:'prazo',pv:true,data:ymLabel(cf.prazo),t:'Prazo',sb:''});
+  var box=h('div',{class:'tl'});
+  ev.forEach(function(e,i){
+    var ult=i===ev.length-1,pv=e.tipo==='prev'||e.tipo==='prazo'||(e.tipo==='mk'&&e.pv);
+    var dot=h('div',{class:'dt '+(e.tipo==='mk'&&!e.pv?'mk':e.tipo==='mov'?'ok':e.tipo==='novo'?'':pv?'pv':'')},e.tipo==='mov'?(e.neg?'−':'✓'):e.tipo==='mk'&&!e.pv?'✓':e.tipo==='novo'?'＋':e.tipo==='prazo'?'⚑':'');
+    var it=h('div',{class:'ti'+(pv?' pv':'')+(e.x?' cl':''),onclick:e.x?function(){closeSheet();setTimeout(function(){openForm(e.x)},220)}:null},
+      h('div',{class:'rl'},dot,ult?null:h('div',{class:'ln'+(pv||(ev[i+1]&&(ev[i+1].tipo==='prev'||ev[i+1].tipo==='prazo'||ev[i+1].pv))?' pv':'')})),
+      h('div',{class:'tx'},h('div',{class:'d'},e.data),h('div',{class:'t'},e.t),e.sb?h('div',{class:'sb'},e.sb):null));
+    box.append(it)});
+  if(!ev.length)box.append(h('div',{class:'hint'},'Nada guardado aqui ainda. Toque em Guardar para começar a linha do tempo.'));
+  return box;
 }
 function abreCofre(cf){
   var s=saldoCofre(cf.id),mov=[];Object.keys(S.months).forEach(function(k){monthLanc(k).forEach(function(x){if(x.tipo==='investimento'&&x.cofre===cf.id)mov.push(Object.assign({},x,{_ym:k}))})});
@@ -1924,11 +1977,16 @@ function abreCofre(cf){
   if(!mov.length)lista.append(h('div',{class:'hint'},'Nada guardado aqui ainda.'));
   sheet([h('div',{class:'mut',style:'font-size:14px'},'Cofrinho'),h('h2',{style:'margin:2px 0 4px'},cf.nome),h('div',{class:'big',style:'font-size:32px;margin:0 0 4px'},brl(s)),
     cf.meta?h('div',{class:'mut',style:'font-size:14px'},'Meta '+brl(cf.meta)+(cf.prazo?' até '+ymLabel(cf.prazo).toLowerCase():'')):null,
+    cf.meta?h('div',{class:'bar',style:'height:10px;margin:10px 0 4px'},h('i',{style:'width:'+Math.max(0,Math.min(100,s/cf.meta*100))+'%;background:'+(s>=cf.meta?'var(--ok)':'var(--acc)')})):null,
+    cf.meta?h('div',{class:'mut',style:'font-size:13px;display:flex;justify-content:space-between'},h('span',null,Math.round(Math.max(0,s/cf.meta*100))+'%'),h('span',null,s>=cf.meta?'Meta atingida':'Faltam '+brl(cf.meta-s))):null,
+    (cf.meta&&cf.prazo&&s<cf.meta)?(function(){var n=Math.max(1,ymDiff(ymNow()<INICIO?INICIO:ymNow(),cf.prazo)+1);return h('div',{style:'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px'},
+      h('div',{class:'chip',style:'display:block;border-radius:14px;padding:10px 12px'},h('div',{class:'mut',style:'font-size:12px;font-weight:600'},'Ritmo necessário'),h('div',{style:'font-size:16px;font-weight:750;margin-top:2px'},brl((cf.meta-s)/n)+' / mês')),
+      h('div',{class:'chip',style:'display:block;border-radius:14px;padding:10px 12px'},h('div',{class:'mut',style:'font-size:12px;font-weight:600'},'Prazo'),h('div',{style:'font-size:16px;font-weight:750;margin-top:2px'},ymLabel(cf.prazo)),h('div',{class:'mut',style:'font-size:12px;margin-top:1px'},n+(n===1?' mês':' meses')+' para guardar')))})():null,
     h('div',{class:'acts',style:'margin:14px 0'},
       h('button',{class:'b',onclick:function(){closeSheet();setTimeout(function(){openForm({tipo:'investimento',cofre:cf.id,desc:'Guardar · '+cf.nome,pessoa:'Casal'},true)},220)}},'Guardar'),
       h('button',{class:'b sec',onclick:function(){closeSheet();setTimeout(function(){openForm({tipo:'investimento',cofre:cf.id,desc:'Usado · '+cf.nome,pessoa:'Casal',usar:true},true)},220)}},'Usar'),
       h('button',{class:'b sec',style:'flex:0 0 auto;width:auto',onclick:function(){closeSheet();setTimeout(function(){editaCofre(cf)},220)}},'Editar')),
-    h('h3',{style:'font-size:15px;margin:6px 0'},'Movimentos'),lista]);
+    h('h3',{style:'font-size:15px;margin:6px 0'},'Linha do tempo'),linhaTempoCofre(cf)]);
 }
 function editaCofre(cf){
   var novo=!cf||!cf.id;cf=Object.assign({id:'c'+Date.now().toString(36),nome:'',meta:'',prazo:''},cf||{});
@@ -1936,7 +1994,7 @@ function editaCofre(cf){
   var fP=h('select',{class:'selpill'},h('option',{value:''},'Sem prazo'));for(var i=0;i<24;i++){var m=ymAdd(ymNow(),i+1),o=h('option',{value:m},ymLabel(m));if(m===cf.prazo)o.selected=true;fP.append(o)}
   sheet([h('h2',null,novo?'Novo cofrinho':'Editar cofrinho'),h('label',{class:'f'},'Nome',fN),h('label',{class:'f'},'Meta (R$)',fM),h('label',{class:'f'},'Até quando',fP),
     h('div',{class:'foot'},novo?null:h('button',{class:'b red',style:'flex:0 0 auto',onclick:function(e){if(!e.target._c){e.target._c=1;e.target.textContent='Confirmar?';return}S.config.cofrinhos=cofrinhos().filter(function(x){return x.id!==cf.id});saveConfig();closeSheet();toast('Cofrinho removido. O dinheiro guardado continua no Guardado.');render()}},'Excluir'),
-      h('button',{class:'b',onclick:function(){var n=fN.value.trim();if(!n){toast('Dê um nome.');return}var o={id:cf.id,nome:n,meta:parseVal(fM.value)||0,prazo:fP.value||''};var L=cofrinhos().filter(function(x){return x.id!==cf.id});L.push(o);S.config.cofrinhos=L;saveConfig();closeSheet();toast(novo?'Cofrinho criado.':'Salvo.');render()}},'Salvar'))]);
+      h('button',{class:'b',onclick:function(){var n=fN.value.trim();if(!n){toast('Dê um nome.');return}var o={id:cf.id,nome:n,meta:parseVal(fM.value)||0,prazo:fP.value||''};if(cf.criado)o.criado=cf.criado;else if(novo)o.criado=today();var L=cofrinhos().filter(function(x){return x.id!==cf.id});L.push(o);S.config.cofrinhos=L;saveConfig();closeSheet();toast(novo?'Cofrinho criado.':'Salvo.');render()}},'Salvar'))]);
 }
 
 /* ---------- Parcelas ---------- */
