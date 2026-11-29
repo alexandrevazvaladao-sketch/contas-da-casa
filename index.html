@@ -249,7 +249,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.1';
+const APP_VERSION = 'v2026.11.29.2';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -596,7 +596,7 @@ function lancarAuto(r){
 }
 window.lancarAuto=function(r){return lancarAuto(r)};
 function ajustesUnicos(){ // correções pontuais, cada uma entra uma vez só (id fixo)
-  var A=[{ym:'2026-12',it:{id:'ajuste-centavos-nc-2026-12',desc:'Ajuste de centavos (igual ao app do Nubank)',valor:0.02,tipo:'despesa',cat:'Taxas',fonte:'Nubank Casal',pessoa:'Casal',data:'2026-11-30',pago:false,fixa:false,orig:'fatura'}}];
+  var A=[{ym:'2026-12',it:{id:'ajuste-centavos-nc-2026-12',desc:'Ajuste de centavos (igual ao app do Nubank)',valor:0.02,tipo:'despesa',cat:'Taxas',fonte:'Nubank Casal',pessoa:'Casal',data:'2026-11-30',pago:false,fixa:false,orig:'fatura'}},{ym:'2027-01',force:true,it:{id:'ajuste-centavos-nc-2027-01',desc:'Ajuste de centavos (igual ao app do Nubank)',valor:-0.24,tipo:'despesa',cat:'Taxas',fonte:'Nubank Casal',pessoa:'Casal',data:'2026-12-31',pago:false,fixa:false,orig:'fatura'}}];
   Object.keys(S.months).filter(function(k){return k>=INICIO}).forEach(function(k){
     var L=monthLanc(k);if(!L.some(function(x){return x.desc==='Energia/Água'}))return;
     var N=[],ids={};L.forEach(function(x){ids[x.id]=1});L.forEach(function(x){if(x.desc!=='Energia/Água'){N.push(x);return}if(ids[x.id+'-agua'])return;
@@ -604,7 +604,7 @@ function ajustesUnicos(){ // correções pontuais, cada uma entra uma vez só (i
       N.push(Object.assign({},x,{id:x.id+'-agua',desc:'Água',cat:'Água',valor:ag}));
       N.push(Object.assign({},x,{id:x.id+'-energia',desc:'Energia',cat:'Energia',valor:en}))});
     var vis={};N=N.filter(function(x){if(vis[x.id])return false;vis[x.id]=1;return true});setMonth(k,N)});
-  A.forEach(function(a){var L=monthLanc(a.ym);if(!L.length||L.some(function(x){return x.id===a.it.id}))return;if(!L.some(function(x){return x.orig==='fatura'&&x.fonte===a.it.fonte}))return;setMonth(a.ym,L.concat([a.it]))});
+  A.forEach(function(a){var L=monthLanc(a.ym);if(!L.length||L.some(function(x){return x.id===a.it.id}))return;if(!a.force&&!L.some(function(x){return x.orig==='fatura'&&x.fonte===a.it.fonte}))return;setMonth(a.ym,L.concat([a.it]))});
 }
 function fixGuardadoDez(){
   var mg=S.config.migracoes||[];if(mg.indexOf('guardado-144-dez')>=0)return;
