@@ -115,6 +115,7 @@ main{flex:1 0 auto;width:100%;box-sizing:border-box}
 .row .grow{flex:1;min-width:0}
 .row .t{font-weight:600;font-size:15px;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .s{font-size:12.5px;color:var(--mut);font-weight:400;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.pg .t,.row.pg .v{text-decoration:line-through;text-decoration-color:rgba(150,150,160,.7);opacity:.5}.row.pg .ic{opacity:.45}.pgt{color:var(--ok);font-weight:700}.sem{color:#e0a800;font-weight:600}
 .row .v{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;letter-spacing:-.01em}
 .ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:19px;flex:0 0 auto}
 .bar{height:6px;background:var(--line);border-radius:4px;margin-top:5px;overflow:hidden}
@@ -262,7 +263,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.16';
+const APP_VERSION = 'v2026.11.29.17';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -779,16 +780,22 @@ function vInicio(root){
   if(!linhas.length)cc.append(h('div',{class:'hint',style:'padding:6px 0'},'Nada lançado ainda. Toque no ＋ lá embaixo.'));
   linhas.forEach(function(l){
     if(l.grupo){
-      cc.append(h('div',{class:'row',style:'cursor:pointer',onclick:function(){if(ehCartao(l.grupo)&&!(l.n===1&&l.itens[0].cat==='Fatura cartão')){abreCartao(l.grupo);return}if(l.n===1){editaRapido(l.itens[0]);return}S.filtro={tipo:'',fonte:l.grupo,pessoa:'',q:''};S.tab='extrato';render()}},
+      var dvc=ehCartao(l.grupo)?diaVenc('fatura:'+l.grupo):0;
+      cc.append(h('div',{class:'row'+(l.pago?' pg':''),style:'cursor:pointer',onclick:function(){if(ehCartao(l.grupo)&&!(l.n===1&&l.itens[0].cat==='Fatura cartão')){abreCartao(l.grupo);return}if(l.n===1){editaRapido(l.itens[0]);return}S.filtro={tipo:'',fonte:l.grupo,pessoa:'',q:''};S.tab='extrato';render()}},
         h('div',{class:'ic',style:'background:var(--chip)'},'💳'),
-        h('div',{class:'grow'},h('div',{class:'t'},l.grupo),h('div',{class:'s'},(function(){var pv=l.itens.filter(function(x){return x.prev}).length,rn=l.n-pv;
-          if(pv&&rn)return 'previsto + '+rn+(rn>1?' compras':' compra');if(pv)return 'previsto · fatura do cartão';
-          return l.n===1?(l.itens[0].cat==='Fatura cartão'?'fatura do cartão':'1 compra')+(l.pago?' · ✓ pago':''):l.n+' compras · toque para ver'})())),
+        h('div',{class:'grow'},h('div',{class:'t'},l.grupo),h('div',{class:'s'},(function(){var pv=l.itens.filter(function(x){return x.prev}).length,rn=l.n-pv,t;
+          if(pv&&rn)t='previsto + '+rn+(rn>1?' compras':' compra');else if(pv)t='previsto · fatura';
+          else t=l.n===1?(l.itens[0].cat==='Fatura cartão'?'fatura':'1 compra'):l.n+' compras';
+          var o=[t];
+          if(l.pago&&!pv)o.push(' · ',h('span',{class:'pgt'},'✓ pago'));
+          else if(dvc)o.push(' · vence dia '+dvc);
+          else if(ehCartao(l.grupo))o.push(' · ',h('span',{class:'sem'},'sem vencimento'));
+          return o})())),
         h('div',{class:'v',style:l.itens.every(function(x){return x.prev})?'opacity:.75':''},brl(l.valor))));
     }else{var x=l.item;
-      cc.append(h('div',{class:'row',style:'cursor:pointer',onclick:function(){editaRapido(x)}},
+      cc.append(h('div',{class:'row'+(x.pago?' pg':''),style:'cursor:pointer',onclick:function(){editaRapido(x)}},
         h('div',{class:'ic',style:'background:'+catColor(x.cat)+'33'},icon(x.cat)),
-        h('div',{class:'grow'},h('div',{class:'t'},x.cat==='Fatura cartão'&&x.fonte?x.fonte:(x.desc||x.cat||'').replace(/ \(previsto\)$/,'')),h('div',{class:'s'},(function(){var nm=(x.desc||'').replace(/ \(previsto\)$/,''),dv=diaVenc(nm)||(x.venc?+x.venc.slice(8):0),rp=!x.naoRepete&&(x.fixa||planejado(x));var t=x.pago?'✓ pago':(x.prev?(x.usado?'resta do previsto · já gastou '+brl(x.usado):'previsto'):(x.orig==='auto'?'📲 lançado automático':'a pagar'));if(dv&&!x.pago)t+=' · vence dia '+dv;if(rp)t+=' · 🔁';return t})())),
+        h('div',{class:'grow'},h('div',{class:'t'},x.cat==='Fatura cartão'&&x.fonte?x.fonte:(x.desc||x.cat||'').replace(/ \(previsto\)$/,'')),h('div',{class:'s'},(function(){var nm=(x.desc||'').replace(/ \(previsto\)$/,''),dv=diaVenc(nm)||(x.venc?+x.venc.slice(8):0),rp=!x.naoRepete&&(x.fixa||planejado(x));var t=x.pago?'':(x.prev?(x.usado?'resta do previsto · já gastou '+brl(x.usado):'previsto'):(x.orig==='auto'?'📲 lançado automático':'a pagar'));if(dv&&!x.pago)t+=' · vence dia '+dv;if(rp)t+=' · 🔁';return x.pago?[h('span',{class:'pgt'},'✓ pago'),t]:t})())),
         h('div',{class:'v',style:x.prev?'opacity:.75':''},brl(x.valor))));
     }
   });
