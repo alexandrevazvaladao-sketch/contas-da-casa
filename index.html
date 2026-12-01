@@ -283,7 +283,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.36';
+const APP_VERSION = 'v2026.11.29.38';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -352,6 +352,21 @@ function save(path,data){
 }
 function monthLanc(ym){return (S.months[ym]&&S.months[ym].lanc)||[]}
 function setMonth(ym,lanc){var o={lanc:lanc,upd:Date.now(),por:quemSou()};S.months[ym]=o;save('meses/'+ym,o)}
+/* Renomear/recategorizar um lançamento parcelado vale também para as parcelas dos outros meses */
+function sincParcela(antigo,novo){
+  if(!antigo||!novo||!(S.parcelas||[]).length)return;
+  var strip=function(d){return String(d||'').replace(/\s*\(?\d+\s*\/\s*\d+\)?\s*$/,'').trim()},bo=strip(antigo.desc),bn=strip(novo.desc);
+  var alvo=S.parcelas.filter(function(p){return p.origem===novo.id});
+  if(!alvo.length)alvo=S.parcelas.filter(function(p){return !p.origem&&p.fonte===antigo.fonte&&p.desc===bo});
+  var ch=false;
+  alvo.forEach(function(p){
+    if(bn&&p.desc!==bn){p.desc=bn;ch=true}
+    if(novo.cat&&novo.cat!=='Parcelas'&&novo.cat!=='Fatura cartão'&&p.cat!==novo.cat){p.cat=novo.cat;ch=true}
+    if(novo.pessoa&&p.pessoa!==novo.pessoa){p.pessoa=novo.pessoa;ch=true}
+    if(novo.fonte&&ehCartao(novo.fonte)&&p.fonte!==novo.fonte){p.fonte=novo.fonte;ch=true}
+  });
+  if(ch)saveParcelas();
+}
 function saveParcelas(){save('casa/parcelas',{itens:S.parcelas})}
 // O Firestore não aceita lista dentro de lista: as regras vão como {p: palavra, c: categoria}.
 function saveConfig(){var c=Object.assign({},S.config);c.regras=(c.regras||[]).map(function(r){return Array.isArray(r)?{p:r[0],c:r[1]}:r});save('casa/config',c)}
@@ -745,7 +760,20 @@ function vLock(root){
   }},'Pedir acesso'));
   root.append(box);
 }
+/* uma vez: parcelas criadas pelo app passam a seguir o nome/categoria do lançamento de origem (já renomeado antes) */
+function sincOrigensUmaVez(){
+  if(pref('sincParc1')||S.booting||!(S.parcelas||[]).length||!Object.keys(S.months).length)return;
+  pref('sincParc1',1);
+  var ch=false;
+  S.parcelas.forEach(function(p){if(!p.origem)return;var o=null;Object.keys(S.months).some(function(k){o=monthLanc(k).filter(function(y){return y.id===p.origem})[0]||null;return !!o});if(!o)return;
+    var bn=String(o.desc||'').replace(/\s*\(?\d+\s*\/\s*\d+\)?\s*$/,'').trim();
+    if(bn&&p.desc!==bn){p.desc=bn;ch=true}
+    if(o.cat&&o.cat!=='Parcelas'&&o.cat!=='Fatura cartão'&&p.cat!==o.cat){p.cat=o.cat;ch=true}
+    if(o.pessoa&&p.pessoa!==o.pessoa){p.pessoa=o.pessoa;ch=true}});
+  if(ch)saveParcelas();
+}
 function render(){
+  try{sincOrigensUmaVez()}catch(e){}
   (function(){var k=S.tab+'|'+S.sub;if(S.curKey!==k){if(S.curSnap){S.curSnap.y=window.scrollY||0;S.prevView=S.curSnap}S.curKey=k;S.animaTela=true;S.aoFechar=null}S.curSnap={tab:S.tab,sub:S.sub,y:window.scrollY||0}})();   // lembra de onde veio, para o Voltar
   updateHeader();var root=$('#view');root.replaceChildren();
   var ok=liberado();$('.tabbar').style.display=ok?'':'none';$('#mstrip').style.display=ok?'':'none';
@@ -1006,6 +1034,7 @@ function editaRapido(x){
     var dia=Math.max(0,Math.min(31,parseInt(fD.value,10)||0)),vd=Object.assign({},S.config.vencDia||{});if(dia)vd[nome.replace(/ \(previsto\)$/,'')]=dia;else delete vd[nome.replace(/ \(previsto\)$/,'')];if(JSON.stringify(vd)!==JSON.stringify(S.config.vencDia||{})){S.config.vencDia=vd;saveConfig()}
     var rep=fRep.checked;
     var L=monthLanc(ym).map(function(y){if(y.id!==x.id)return y;var o=Object.assign({},y,{valor:v,desc:nome,pago:rec?y.pago:fP.checked,fixa:rep&&!planejado(y)?true:(planejado(y)?!!y.fixa:false),naoRepete:!rep});if(dia&&!rec)o.venc=dataVenc(ym,dia);if(!o.naoRepete)delete o.naoRepete;if(!rec&&fF.value!==(ehCartao(fonte0)?fonte0:''))o=aplicaFonte(o,fF.value);return o});setMonth(ym,L);
+    (function(){var on=L.filter(function(y){return y.id===x.id})[0];if(on)sincParcela(x,on)})();
     var movido=!rec&&fF.value!==(ehCartao(fonte0)?fonte0:'');
     if(movido&&fFm.checked)proxF.forEach(function(k){setMonth(k,monthLanc(k).map(function(y){return (y.desc===antigo&&y.tipo===x.tipo&&y.orig!=='fatura')?aplicaFonte(Object.assign({},y,{desc:nome}),fF.value):y}))});
     if(fR.checked)prox.forEach(function(k){setMonth(k,monthLanc(k).map(function(y){return (y.desc===antigo&&y.tipo===x.tipo&&y.orig!=='fatura')?Object.assign({},y,{valor:v,desc:nome}):y}))});
@@ -1480,7 +1509,7 @@ function openForm(item,draft){
     if(ymOrig&&ymOrig!==ym)setMonth(ymOrig,monthLanc(ymOrig).filter(function(x){return x.id!==o.id}));
     var L=monthLanc(ym).slice();var i=L.findIndex(function(x){return x.id===o.id});if(i>=0)L[i]=o;else L.push(o);
     if(o.fixa&&o.venc){var vd2=Object.assign({},S.config.vencDia||{});vd2[o.desc]=+o.venc.slice(8);S.config.vencDia=vd2;saveConfig()}
-    setMonth(ym,L);if(parcNova){parcNova.id=uid();parcNova.mes=ymAdd(ym,1);parcNova.origem=o.id;S.parcelas=(S.parcelas||[]).concat([parcNova]);saveParcelas()}if(st.fotos.length)salvaFotoNota(o.id,st.fotos);S.last={cat:o.cat,fonte:o.fonte,pessoa:o.pessoa};pref('last',S.last);vib();
+    setMonth(ym,L);if(item)sincParcela(item,o);if(parcNova){parcNova.id=uid();parcNova.mes=ymAdd(ym,1);parcNova.origem=o.id;S.parcelas=(S.parcelas||[]).concat([parcNova]);saveParcelas()}if(st.fotos.length)salvaFotoNota(o.id,st.fotos);S.last={cat:o.cat,fonte:o.fonte,pessoa:o.pessoa};pref('last',S.last);vib();
     toast(parcNova?'Parcelado em '+parcNova.total+'x de '+brlRaw(parcNova.valor)+' até '+ymLabel(ymAdd(ym,parcNova.total-1)).toLowerCase():(item?'Atualizado: ':'Salvo: ')+(o.desc||'lançamento')+' '+brlRaw(o.valor)+(ym!==S.ym?' em '+ymLabel(ym):''));
     if(again){closeSheet();render();openForm(null)}else{closeSheet();render()}
   }
@@ -2005,6 +2034,7 @@ function abreCartao(fo){
   var top=Object.keys(porCat).sort(function(a,b){return porCat[b]-porCat[a]}).slice(0,3);
   sheet([h('div',{style:'display:flex;align-items:center;gap:8px;margin-bottom:2px'},h('div',{class:'mut',style:'font-size:14px'},'Fatura de '+mes),f.V?h('span',{class:'tag',style:'background:'+cor+';color:#fff'},f.status):null),
     h('div',{style:'font-size:32px;font-weight:800;letter-spacing:-.5px'},brl(tot)),
+    prev.length?h('div',{style:'margin:4px 0 6px;font-size:13px;line-height:1.45;color:var(--mut)'},'= '+brl(sum(compras)+sum(parc))+' de compras e parcelas + '+brl(sum(prev))+' de contas previstas que vão passar neste cartão ('+prev.length+'). Na tela inicial, o cartão mostra só as compras e parcelas; as previstas aparecem nas próprias linhas (Supermercado, Internet…), então nada é contado duas vezes.'):null,
     h('div',{class:'mut',style:'font-size:13px'},fo+(f.V?' · vence '+isoToBR(f.venc).slice(0,5)+' · melhor dia de compra '+isoToBR(f.melhor).slice(0,5):' · sem dia de vencimento (defina em A pagar)')),
     top.length?h('div',{class:'tags'},top.map(function(k){return h('span',{class:'tagc'},icon(k)+' '+k,h('b',null,brlRaw(porCat[k])))})):null,
     h('div',{class:'chips',style:'margin-top:10px'},
