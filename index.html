@@ -283,7 +283,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.31';
+const APP_VERSION = 'v2026.11.29.32';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -2355,7 +2355,7 @@ function viraMes(forcar){
     if(hist[key])key=key+'-2';
     hist[key]={itens:m.itens||[],total:mercTotal(),limite:+m.limite||0,lista:m.lista||[],loja:m.loja||'',dataNota:m.dataNota||'',fechado:today()};
   }
-  S.merc={itens:[],limite:m.limite,upd:0,lista:[],catalogo:m.catalogo||[],ultima:m.ultima||[],grupos:m.grupos||{},lojas:m.lojas||{},mes:cur,hist:hist};
+  S.merc={itens:[],limite:m.limite,upd:0,lista:(m.lista||[]).filter(function(x){return !x.ok}).map(function(x){return Object.assign({},x)}),catalogo:m.catalogo||[],ultima:m.ultima||[],grupos:m.grupos||{},lojas:m.lojas||{},mes:cur,hist:hist};
   saveMerc();return true;
 }
 function rotuloHist(k){return ymLabel(k.slice(0,7))+(k.length>7?' (2)':'')}
@@ -2368,6 +2368,7 @@ function verHist(k){
   if((d.itens||[]).length)nodes.push(h('div',{class:'card',style:'padding:4px 12px;margin:0 0 10px;max-height:240px;overflow:auto'},d.itens.map(function(x,i){return h('div',{class:'it'},h('span',{class:'n'},'#'+(i+1)),h('div',{style:'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},x.n||'Item'),h('b',null,brlRaw((x.v||0)*(x.q||1))))})));
   if(L.length)nodes.push(h('div',{class:'card',style:'padding:8px 12px;margin:0 0 10px;max-height:240px;overflow:auto'},
     falta.map(function(x){return h('div',{style:'padding:4px 0'},'○ '+x.n)}).concat(ok.map(function(x){return h('div',{style:'padding:4px 0;color:#7be3b0'},'✓ '+x.n)}))));
+  if(falta.length)nodes.push(h('button',{class:'b full',style:'margin-bottom:8px',onclick:function(){var A=S.merc.lista=S.merc.lista||[],n=0;falta.forEach(function(x){if(!A.some(function(y){return !y.ok&&String(y.n).toLowerCase()===String(x.n).toLowerCase()})){A.push(Object.assign({},x,{id:uid(),ok:false}));n++}});saveMerc();closeSheet();toast(n?n+' item'+(n>1?'s':'')+' de volta na lista':'Já estão todos na lista');render()}},'↩ Trazer os '+falta.length+' que faltaram para a lista'));
   nodes.push(h('button',{class:'b sec full',onclick:closeSheet},'Fechar'));
   sheet(nodes);
 }
