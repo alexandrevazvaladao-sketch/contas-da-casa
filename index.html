@@ -283,7 +283,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.26';
+const APP_VERSION = 'v2026.11.29.28';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -852,7 +852,7 @@ function vInicio(root){
   if(mk.length){
     var cm=h('div',{class:'card',id:'metas-card'},h('h3',null,'Metas de gasto'));var pc={};c.porCatReal.forEach(function(x){pc[x[0]]=x[1]});
     mk.forEach(function(k){var g=pc[k]||0,lim=metas[k],p=g/lim*100;var col=p>100?'var(--bad)':p>80?'#e0a019':'var(--ok)';
-      cm.append(h('div',{class:'row'},h('div',{class:'ic',style:'background:var(--chip)'},icon(k)),h('div',{class:'grow'},h('div',{class:'t'},k),h('div',{class:'s'},brl(g)+' de '+brl(lim)+(p>100?' · estourou '+brl(g-lim):' · resta '+brl(lim-g))),h('div',{class:'bar'},h('i',{style:'width:'+Math.min(100,p)+'%;background:'+col}))),h('div',{class:'v',style:'color:'+col},Math.round(p)+'%')))});
+      cm.append(h('div',{class:'row',style:'cursor:pointer',onclick:function(){abreLista(icon(k)+' '+k,function(){return itensCat(calc(S.ym),S.ym,k)},brl(g)+' de '+brl(lim)+' da meta')}},h('div',{class:'ic',style:'background:var(--chip)'},icon(k)),h('div',{class:'grow'},h('div',{class:'t'},k),h('div',{class:'s'},brl(g)+' de '+brl(lim)+(p>100?' · estourou '+brl(g-lim):' · resta '+brl(lim-g))),h('div',{class:'bar'},h('i',{style:'width:'+Math.min(100,p)+'%;background:'+col}))),h('div',{class:'v',style:'color:'+col},Math.round(p)+'%')))});
     root.append(cm);
   }
   (function(){var A=assinaturas(),t=A.reduce(function(a,r){return a+r.valor},0);if(A.length)root.append(h('div',{class:'card',style:'cursor:pointer',onclick:function(){S.tab='mais';S.sub='assinaturas';render();scrollTo(0,0)}},h('h3',null,'🔁 Assinaturas e fixas',h('a',null,'ver')),h('div',{class:'row',style:'min-height:0;border:0;padding:0'},h('div',{class:'grow'},h('div',{class:'s'},A.length+' cobranças · '+brl(t*12)+' por ano')),h('div',{class:'v'},brl(t)+'/mês'))))})();
@@ -964,7 +964,17 @@ function vAssin(root){
   root.append(h('div',{class:'hint'},'O app acha sozinho nas faturas importadas: serviços conhecidos (Spotify, Claude, iFood Club, seguro, internet…) e cobranças que aparecem em mais de um mês. Para cortar, cancele no app do serviço e tire a linha prevista do mês.'));
 }
 /* Toque numa conta: muda só o valor (e se está paga), sem formulário grande. */
+// De onde vem o valor "previsto": o que já foi gasto e abate dele, por categoria
+function previstoInfo(ym,x){
+  var L=monthLanc(ym).concat(virtuais(ym)),real={},itens={},temPrev={};
+  L.forEach(function(y){if(y.prev)temPrev[y.cat]=1;if(!y.prev&&y.tipo==='despesa'&&y.orig!=='fatura'&&y.orig!=='planilha'&&!y.adiant&&y.cat!=='Parcelas'&&y.cat!=='Fatura cartão'){real[y.cat]=(real[y.cat]||0)+(+y.valor||0);(itens[y.cat]=itens[y.cat]||[]).push(y)}});
+  var cats=[];
+  if(x.cat==='Gastos extras'){Object.keys(real).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras')cats.push(k)});if(real['Gastos extras'])cats.push('Gastos extras')}
+  else if(real[x.cat])cats.push(x.cat);
+  return cats.map(function(k){return {cat:k,valor:real[k],itens:itens[k]}}).sort(function(a,b){return b.valor-a.valor});
+}
 function editaRapido(x){
+  var x0=x;
   if(x.proj){var p=S.parcelas.filter(function(q){return q.id===x.pid})[0];if(p)openParc(p);return}
   var usado0=x.usado||0;
   if(x.usado)x=Object.assign({},x,{valor:Math.round((x.valor+x.usado)*100)/100,usado:0});
@@ -1006,6 +1016,12 @@ function editaRapido(x){
   sheet([h('h2',null,(x.desc||'').replace(/ \(previsto\)$/,'')),
     h('div',{class:'amt'},h('span',null,'R$'),fV),
     resumo,
+    (function(){if(rec||!(x.prev||usado0>0)||x.cat==='Fatura cartão')return null;var inf=previstoInfo(ym,x0),extra=x.cat==='Gastos extras';
+      return h('div',{style:'margin:2px 0 12px;padding:10px 12px;border-radius:14px;background:var(--card2,rgba(255,255,255,.06));font-size:14px;line-height:1.5'},
+        h('div',{style:'font-weight:700;margin-bottom:2px'},'De onde vem esse valor'),
+        h('div',{class:'mut'},extra?'É a reserva para gastos que não têm linha própria (Casa, Restaurante, Saúde…). Cada compra dessas categorias abate daqui; o que sobra é o "resta do previsto".':'É o valor planejado para '+(x.cat||'esta conta')+'. Cada compra lançada nessa categoria abate dele; o que sobra é o "resta do previsto".'),
+        inf.length?h('div',{style:'margin-top:8px;font-weight:600'},'O que já abateu:'):h('div',{class:'mut',style:'margin-top:6px'},'Ainda nada foi gasto contra ele.'),
+        inf.map(function(r){return h('div',{class:'row',style:'min-height:0;padding:7px 0;cursor:pointer',onclick:function(){closeSheet();setTimeout(function(){S.aoFechar=function(){editaRapido(x0)};abreLista(icon(r.cat)+' '+r.cat,r.itens)},230)}},h('div',{class:'grow'},icon(r.cat)+' '+r.cat+' · '+r.itens.length+(r.itens.length===1?' compra':' compras')+' ›'),h('b',null,brl(r.valor)))}))})(),
     rec?null:h('label',{class:'chk',style:'font-size:17px;padding:8px 0'},fP,'Já paguei'),
     prox.length?h('label',{class:'chk'},fR,'Usar esse valor também em '+prox.map(function(k){return MES3[+k.split('-')[1]-1]}).join(', ')):null,
     rec?null:h('div',{style:'display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0'},h('span',{style:'font-weight:600'},'📅 Vence todo dia'),fD),
@@ -1243,6 +1259,7 @@ function abreLista(titulo,get,sub){
   var itens=typeof get==='function'?get():get;
   var tot=sum(itens),L=itens.slice().sort(function(a,b){return (+b.valor||0)-(+a.valor||0)});
   sheet([h('h2',null,titulo),sub?h('div',{class:'hint',style:'margin:-6px 0 8px'},sub):null,
+    L.length?null:h('div',{class:'mut',style:'padding:14px 0;text-align:center'},'Ainda não há gastos nesta categoria neste mês.'),
     h('div',{class:'row',style:'min-height:0;padding:4px 0'},h('div',{class:'grow s mut'},L.length+' lançamento'+(L.length===1?'':'s')),h('b',null,brl(tot))),
     L.map(function(x){var ed=!x.virt&&!x.proj&&x.id&&x.tipo;return h('div',{class:'row',style:'min-height:0;padding:9px 0'+(ed?';cursor:pointer':''),onclick:ed?function(){closeSheet();setTimeout(function(){S.aoFechar=function(){abreLista(titulo,get,sub)};editaRapido(x)},120)}:null},
       h('div',{class:'ic',style:'background:'+catColor(x.cat)+'22'},icon(x.cat)),
@@ -1965,7 +1982,7 @@ function abreCartao(fo){
   var cor={Aberta:'#3b82f6',Fechada:'#e0a800',Paga:'var(--ok)',Vencida:'var(--bad)'}[f.status]||'var(--mut)';
   var lista=h('div');var aba='compras';
   function linha(x){return h('div',{class:'row',style:'cursor:pointer;min-height:0;padding:9px 0',onclick:function(){closeSheet();setTimeout(function(){S.aoFechar=function(){abreCartao(fo)};if(x.proj){var p=S.parcelas.find(function(q){return q.id===x.pid});p&&openParc(p)}else if(x.prev||x.virt)editaRapido(x);else openForm(Object.assign({},x,{_ym:ym}))},220)}},
-    h('div',{class:'ic',style:'background:'+catColor(x.cat)+'22'},icon(x.cat)),h('div',{class:'grow'},h('div',{class:'t'},x.desc||'(sem descrição)'),h('div',{class:'s'},[x.cat,x.data?isoToBR(x.data).slice(0,5):''].filter(Boolean).join(' · '))),
+    h('div',{class:'ic',style:'background:'+catColor(x.cat)+'22'},icon(x.cat)),h('div',{class:'grow'},h('div',{class:'t'},x.desc||'(sem descrição)'),h('div',{class:'s'},[x.cat,x.data?isoToBR(x.data).slice(0,5):'',(x.prev||x.virt)?'previsto · toque para ver de onde vem':''].filter(Boolean).join(' · '))),
     h('div',{class:'v'},(x.valor<0?'−':'')+brlRaw(Math.abs(x.valor))))}
   function mostra(){lista.replaceChildren();var arr=aba==='compras'?compras.slice().sort(function(a,b){return (b.data||'')<(a.data||'')?-1:1}):aba==='parc'?parc:prev;
     if(!arr.length)lista.append(h('div',{class:'hint',style:'padding:12px 0'},aba==='prev'?'Nada previsto neste cartão.':'Nada aqui neste mês.'));arr.forEach(function(x){lista.append(linha(x))});
