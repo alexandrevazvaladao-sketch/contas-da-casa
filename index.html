@@ -283,7 +283,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.35';
+const APP_VERSION = 'v2026.11.29.36';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -850,10 +850,17 @@ function vInicio(root){
   // metas
   var metas=metasDo(S.ym),mk=Object.keys(metas).filter(function(k){return metas[k]>0});
   if(mk.length){
-    var cm=h('div',{class:'card',id:'metas-card'},h('h3',null,'Metas de gasto'));var pc={};c.porCatReal.forEach(function(x){pc[x[0]]=x[1]});
-    mk.forEach(function(k){var g=pc[k]||0,lim=metas[k],p=g/lim*100;var col=p>100?'var(--bad)':p>80?'#e0a019':'var(--ok)';
-      cm.append(h('div',{class:'row',style:'cursor:pointer',onclick:function(){abreLista(icon(k)+' '+k,function(){return itensCat(calc(S.ym),S.ym,k)},brl(g)+' de '+brl(lim)+' da meta')}},h('div',{class:'ic',style:'background:var(--chip)'},icon(k)),h('div',{class:'grow'},h('div',{class:'t'},k),h('div',{class:'s'},brl(g)+' de '+brl(lim)+(p>100?' · estourou '+brl(g-lim):' · resta '+brl(lim-g))),h('div',{class:'bar'},h('i',{style:'width:'+Math.min(100,p)+'%;background:'+col}))),h('div',{class:'v',style:'color:'+col},Math.round(p)+'%')))});
-    root.append(cm);
+    var cm=h('div',{class:'card',id:'metas-card'}),pc={};c.porCatReal.forEach(function(x){pc[x[0]]=x[1]});
+    var totL=0,totG=0;mk.forEach(function(k){totL+=metas[k];totG+=(pc[k]||0)});
+    cm.append(h('h3',null,'Quanto posso gastar',h('span',{style:'font-weight:700;color:var(--tx)'},brl(totG)+' de '+brl(totL))));
+    mk.slice().sort(function(a,b){return ((pc[b]||0)/metas[b])-((pc[a]||0)/metas[a])}).forEach(function(k){var g=pc[k]||0,lim=metas[k],p=g/lim*100,rest=lim-g;var col=p>100?'var(--bad)':p>80?'#e0a019':'var(--ok)';
+      cm.append(h('div',{class:'row',style:'cursor:pointer;padding:8px 0',onclick:function(){abreLista(icon(k)+' '+k,function(){return itensCat(calc(S.ym),S.ym,k)},brl(g)+' de '+brl(lim)+' da meta')}},
+        h('div',{class:'ic',style:'background:var(--chip)'},icon(k)),
+        h('div',{class:'grow'},h('div',{style:'display:flex;justify-content:space-between;align-items:baseline;gap:8px'},h('div',{class:'t'},k),h('b',{style:'color:'+col+';font-size:15px'},rest>=0?brl(rest):'−'+brl(-rest))),
+          h('div',{class:'bar',style:'margin:5px 0 3px'},h('i',{style:'width:'+Math.min(100,p)+'%;background:'+col})),
+          h('div',{class:'s',style:'display:flex;justify-content:space-between'},h('span',null,'gastou '+brl(g)+' de '+brl(lim)),h('span',{style:'color:'+col},rest>=0?'resta':'estourou'))))
+      )});
+    root.insertBefore(cm,cc);
   }
   (function(){var A=assinaturas(),t=A.reduce(function(a,r){return a+r.valor},0);if(A.length)root.append(h('div',{class:'card',style:'cursor:pointer',onclick:function(){S.tab='mais';S.sub='assinaturas';render();scrollTo(0,0)}},h('h3',null,'🔁 Assinaturas e fixas',h('a',null,'ver')),h('div',{class:'row',style:'min-height:0;border:0;padding:0'},h('div',{class:'grow'},h('div',{class:'s'},A.length+' cobranças · '+brl(t*12)+' por ano')),h('div',{class:'v'},brl(t)+'/mês'))))})();
   root.append(cardDelivery());
