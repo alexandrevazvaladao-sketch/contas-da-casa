@@ -263,7 +263,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.19';
+const APP_VERSION = 'v2026.11.29.20';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -754,7 +754,7 @@ function vInicio(root){
   var c=calc(S.ym),mesNome=MESES[+S.ym.split('-')[1]-1];
   // topo: entra, sai e quanto sobra
   root.append(h('div',{class:'hero'},
-    h('small',null,'Resultado de '+mesNome.toLowerCase()+(c.R-c.D-c.I<0?' (vai faltar)':' (vai sobrar)')),
+    h('small',null,'Resultado de '+mesNome.toLowerCase()+(c.R-c.D-c.I<0?' (vai passar)':' (vai sobrar)')),
     h('div',{class:'big',style:c.R-c.D-c.I<0?'color:#ff9a9a':''},brl(c.R-c.D-c.I)),
     h('div',{class:'two'},
       h('div',{class:'tap',role:'button',onclick:function(){abreEntraSai('receita')}},h('small',null,'↑ Entra ›'),h('b',null,brl(c.R))),
@@ -1237,7 +1237,7 @@ function resumoDados(ym){
 function vResumo(root){
   var ym=S.ym,mesNome=MESES[+ym.split('-')[1]-1],d=resumoDados(ym),c=d.c,res=d.f.res;
   root.append(back('Resumo de '+mesNome.toLowerCase()));
-  root.append(h('div',{class:'hero'},h('small',null,'Resultado de '+mesNome.toLowerCase()+(res<0?' (faltou)':' (sobrou)')),h('div',{class:'big',style:res<0?'color:#ff9a9a':''},brl(res)),
+  root.append(h('div',{class:'hero'},h('small',null,'Resultado de '+mesNome.toLowerCase()+(res<0?' (passou)':' (sobrou)')),h('div',{class:'big',style:res<0?'color:#ff9a9a':''},brl(res)),
     h('div',{class:'two'},h('div',null,h('small',null,'↑ Entrou'),h('b',null,brl(c.R))),h('div',null,h('small',null,'↓ Saiu'),h('b',null,brl(c.D)))),
     d.ant?h('div',{class:'cmp'},'Mês anterior: saiu '+brl(d.ant.D)+(c.D>d.ant.D?' · agora '+brl(c.D-d.ant.D)+' a mais':' · agora '+brl(d.ant.D-c.D)+' a menos')):null));
   // cartões
@@ -1265,7 +1265,7 @@ function vResumo(root){
   if(livre>=50&&ps.length){n++;co.append(h('div',{style:'padding:8px 0;border-bottom:1px solid var(--line)'},h('div',{style:'font-weight:700'},'Adiantar parcelas com a sobra de '+brlRaw(livre)),h('div',{class:'s mut',style:'white-space:normal;font-size:13px;margin:2px 0 6px'},'Pagar parcelas futuras agora deixa os meses seguintes mais leves.'),
     ps.slice(0,4).map(function(r){return h('div',{class:'row',style:'cursor:pointer;min-height:0;padding:7px 0',onclick:function(){abreAdiantar(r.p)}},h('div',{class:'grow'},h('div',{class:'t'},r.p.desc),h('div',{class:'s'},r.fut+' parcela'+(r.fut>1?'s':'')+' à frente · '+(r.p.fonte||'')+(r.p.valor*r.fut<=livre?' · cabe tudo':''))),h('div',{class:'v'},brl(r.p.valor)+'/mês'))})))}
   if(livre>=300&&!d.T.length){n++;co.append(h('div',{style:'padding:8px 0'},h('div',{style:'font-weight:700'},'Sobra livre de '+brlRaw(livre)),h('div',{class:'s mut',style:'white-space:normal;font-size:13px;margin-top:2px'},'Nenhum mês à frente fica no vermelho. Dá para amortizar o financiamento, reforçar a reserva ou o cofrinho da Agnes.')))}
-  if(res<-0.5){n++;co.append(h('div',{style:'padding:8px 0'},h('div',{style:'font-weight:700'},'Faltaram '+brlRaw(-res)+' neste mês'),h('div',{class:'s mut',style:'white-space:normal;font-size:13px;margin-top:2px'},'Comece pelos itens de atenção acima e pelas categorias que mais pesaram abaixo.')))}
+  if(res<-0.5){n++;co.append(h('div',{style:'padding:8px 0'},h('div',{style:'font-weight:700'},'Passou '+brlRaw(-res)+' neste mês'),h('div',{class:'s mut',style:'white-space:normal;font-size:13px;margin-top:2px'},'Comece pelos itens de atenção acima e pelas categorias que mais pesaram abaixo.')))}
   if(!n)co.append(h('div',{class:'hint',style:'margin:0'},'Sem sobra livre para adiantar agora.'));
   root.append(co);
   // categorias
