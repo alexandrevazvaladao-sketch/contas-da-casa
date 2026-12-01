@@ -283,7 +283,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.40';
+const APP_VERSION = 'v2026.11.29.41';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -2442,11 +2442,7 @@ function viraMes(forcar){
     if(!(m.lista||[]).length&&!(m.itens||[]).length&&ks.length){var ult=nh[ks[ks.length-1]];m.lista=(ult.lista||[]).map(function(x){return Object.assign({},x)})}
     m.mes=cur;m.pag=1;saveMerc();return true;
   }
-  if(m.pag&&!m.rec2&&!forcar){ // recupera o que ficou sem comprar no mês fechado (mescla, sem duplicar)
-    m.rec2=1;var hk=Object.keys(m.hist||{}).sort(),ul=hk.length?m.hist[hk[hk.length-1]]:null;
-    if(ul){var A=m.lista=m.lista||[];(ul.lista||[]).forEach(function(x){if(!A.some(function(y){return String(y.n).toLowerCase()===String(x.n).toLowerCase()}))A.push(Object.assign({},x,{id:uid()}))})}
-    saveMerc();
-  }
+  if(!m.rec2){m.rec2=1;saveMerc()} // a recuperação única já passou; nunca mais devolve itens que você tirou
   if(m.mes===cur&&!forcar)return false;
   var hist=Object.assign({},m.hist||{}),key=m.mes;
   if((m.itens||[]).length||(m.lista||[]).length){
