@@ -283,7 +283,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.32';
+const APP_VERSION = 'v2026.11.29.33';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -2345,17 +2345,24 @@ function mercTotal(){return S.merc.itens.reduce(function(s,x){return s+x.v*(x.q|
 function saveMerc(){S.merc.upd=Date.now();pref('merc',S.merc);if(db)save('mercado/atual',S.merc)}
 function gastoCat(ym,cat){return sum(calc(ym).all.filter(function(x){return x.tipo!=='receita'&&!x.prev&&x.cat===cat}))}
 /* Cada mês fica guardado: total de mercado, nota e lista (marcados ou não). O mês novo começa zerado, só com a meta. */
-function mesMerc(){return today().slice(0,7)}
+/* O mês do mercado é o mês em que a fatura é paga: compra de dezembro entra na fatura de janeiro. */
+function mesMerc(){var f=(S.config.fontes||[]).filter(function(x){return /nubank.*casal/i.test(x)})[0]||'Nubank Casal';return mesDaFatura(f,today())}
 function viraMes(forcar){
   var m=S.merc,cur=mesMerc();
-  if(!m.mes){m.mes=cur;saveMerc();return false}
+  if(!m.mes){m.mes=cur;m.pag=1;saveMerc();return false}
+  if(!m.pag){ // migração: antes o mês era o do calendário; agora é o mês de pagamento da fatura (+1)
+    var nh={};Object.keys(m.hist||{}).forEach(function(k){nh[ymAdd(k.slice(0,7),1)+k.slice(7)]=m.hist[k]});m.hist=nh;
+    var ks=Object.keys(nh).sort();
+    if(!(m.lista||[]).length&&!(m.itens||[]).length&&ks.length){var ult=nh[ks[ks.length-1]];m.lista=(ult.lista||[]).filter(function(x){return !x.ok}).map(function(x){return Object.assign({},x)})}
+    m.mes=cur;m.pag=1;saveMerc();return true;
+  }
   if(m.mes===cur&&!forcar)return false;
   var hist=Object.assign({},m.hist||{}),key=m.mes;
   if((m.itens||[]).length||(m.lista||[]).length){
     if(hist[key])key=key+'-2';
     hist[key]={itens:m.itens||[],total:mercTotal(),limite:+m.limite||0,lista:m.lista||[],loja:m.loja||'',dataNota:m.dataNota||'',fechado:today()};
   }
-  S.merc={itens:[],limite:m.limite,upd:0,lista:(m.lista||[]).filter(function(x){return !x.ok}).map(function(x){return Object.assign({},x)}),catalogo:m.catalogo||[],ultima:m.ultima||[],grupos:m.grupos||{},lojas:m.lojas||{},mes:cur,hist:hist};
+  S.merc={itens:[],limite:m.limite,upd:0,lista:(m.lista||[]).filter(function(x){return !x.ok}).map(function(x){return Object.assign({},x)}),catalogo:m.catalogo||[],ultima:m.ultima||[],grupos:m.grupos||{},lojas:m.lojas||{},mes:cur,pag:1,hist:hist};
   saveMerc();return true;
 }
 function rotuloHist(k){return ymLabel(k.slice(0,7))+(k.length>7?' (2)':'')}
@@ -2426,7 +2433,7 @@ function vMercado(root){
   root.append(acts);
   // lista
   if(S.merc.itens.length){
-    var cl=h('div',{class:'card',style:'padding:4px 12px'},h('h3',{style:'margin:8px 0'},'Itens somados',h('a',{onclick:function(e){if(!e.target._c){e.target._c=1;e.target.textContent='Apagar tudo?';return}S.merc={itens:[],limite:S.merc.limite,upd:0,lista:S.merc.lista||[],catalogo:S.merc.catalogo||[],ultima:S.merc.ultima||[],grupos:S.merc.grupos||{},lojas:S.merc.lojas||{}};S.nota=null;saveMerc();render()}},'limpar')));
+    var cl=h('div',{class:'card',style:'padding:4px 12px'},h('h3',{style:'margin:8px 0'},'Itens somados',h('a',{onclick:function(e){if(!e.target._c){e.target._c=1;e.target.textContent='Apagar tudo?';return}S.merc={itens:[],limite:S.merc.limite,upd:0,lista:S.merc.lista||[],catalogo:S.merc.catalogo||[],ultima:S.merc.ultima||[],grupos:S.merc.grupos||{},lojas:S.merc.lojas||{},mes:S.merc.mes,pag:S.merc.pag,hist:S.merc.hist||{}};S.nota=null;saveMerc();render()}},'limpar')));
     S.merc.itens.map(function(x,i){return [x,i]}).reverse().forEach(function(p){var x=p[0];
       cl.append(h('div',{class:'it'},h('span',{class:'n'},'#'+(p[1]+1)),h('div',{style:'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},x.n||((x.q||1)>1?(x.q+' × '+brlRaw(x.v)):'Item')),h('b',null,brlRaw(x.v*(x.q||1))),
         h('button',{class:'x','aria-label':'Remover',onclick:function(){S.merc.itens=S.merc.itens.filter(function(y){return y.id!==x.id});saveMerc();render()}},'✕')));
@@ -2659,7 +2666,7 @@ function finalizarMerc(){
       var data=dt.value||today(),ym=data.slice(0,7);
       var o={id:uid(),loja:S.merc.loja||'',nota:!!(S.notaFotos&&S.notaFotos.length),desc:d.value.trim()||'Mercado',valor:Math.round(tot*100)/100,tipo:'despesa',cat:st.cat,fonte:st.fonte,pessoa:st.pessoa,data:data,venc:'',pago:true,fixa:false,orig:'mercado',
         itens:S.merc.itens.map(function(x){var o={n:x.n||'',v:x.v,q:x.q||1};if(x.n)o.g=grupoItem(x.n);return o})};
-      setMonth(ym,monthLanc(ym).concat([o]));if(o.nota){salvaFotoNota(o.id,S.notaFotos);S.notaFotos=null}S.merc={itens:[],limite:S.merc.limite,upd:0,lista:S.merc.lista||[],catalogo:S.merc.catalogo||[],ultima:S.merc.ultima||[],grupos:S.merc.grupos||{},lojas:S.merc.lojas||{},mes:S.merc.mes,hist:S.merc.hist||{}};saveMerc();closeSheet();vib();
+      setMonth(ym,monthLanc(ym).concat([o]));if(o.nota){salvaFotoNota(o.id,S.notaFotos);S.notaFotos=null}S.merc={itens:[],limite:S.merc.limite,upd:0,lista:S.merc.lista||[],catalogo:S.merc.catalogo||[],ultima:S.merc.ultima||[],grupos:S.merc.grupos||{},lojas:S.merc.lojas||{},mes:S.merc.mes,pag:S.merc.pag,hist:S.merc.hist||{}};saveMerc();closeSheet();vib();
       toast('Compra de '+brlRaw(o.valor)+' lançada em '+st.cat+'.');render();
     }},'Lançar compra'))]);
 }
