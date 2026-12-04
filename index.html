@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.04.49';
+const APP_VERSION = 'v2026.12.04.50';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -887,7 +887,7 @@ function vInicio(root){
     var totL=0,totG=0;mk.forEach(function(k){totL+=metas[k];totG+=(pc[k]||0)});
     cm.append(h('h3',null,'Quanto posso gastar'));
     var cy=cicloMes(S.ym);
-    cm.append(h('div',{class:'sub',style:'margin:-6px 0 10px;line-height:1.4'},'Gastou '+brl(totG)+' de '+brl(totL)+(cy.ativo?' · dia '+(cy.dias-cy.rest)+' de '+cy.dias+' (o tracinho da barra marca o dia)':'')));
+    cm.append(h('div',{class:'sub',style:'margin:-6px 0 10px;line-height:1.4'},'Gastou '+brl(totG)+' de '+brl(totL)+(cy.ativo?' · dia '+(cy.dias-cy.rest)+' de '+cy.dias+' (o tracinho da barra marca o dia, menos no mercado)':'')));
     function ritmoTxt(g,lim){if(!cy.ativo||g>=lim)return null;var d=g/lim-cy.f,sem=cy.rest>=7?'dá '+brl((lim-g)/cy.rest*7)+' por semana':'sobram '+brl(lim-g)+' até o fim';
       if(d>0.08){var pj=cy.f>=0.2?g/cy.f:0;return ['Acima do ritmo · '+(pj>lim?'nesse ritmo fecha em '+brl(pj):sem),'#e0a019']}
       return [(d<-0.08?'Com folga':'No ritmo')+' · '+sem,'var(--ok)']}
@@ -897,9 +897,9 @@ function vInicio(root){
         h('div',{class:'ic',style:'background:var(--chip)'},icon(k)),
         h('div',{class:'grow',style:'min-width:0'},
           h('div',{style:'display:flex;justify-content:space-between;align-items:baseline;gap:10px'},h('div',{class:'t',style:'min-width:0;flex:1 1 auto'},k),h('b',{style:'color:'+col+';font-size:15px;white-space:nowrap'},rest>=0?'resta '+brl(rest):'passou '+brl(-rest))),
-          h('div',{class:'bar',style:'margin:7px 0 6px;height:8px;position:relative;overflow:visible;border-radius:4px'},h('i',{style:'display:block;height:100%;border-radius:4px;width:'+Math.min(100,p)+'%;background:'+col}),cy.ativo?h('b',{style:'position:absolute;top:-3px;bottom:-3px;width:2px;border-radius:1px;left:'+Math.round(cy.f*100)+'%;background:var(--tx);opacity:.75'}):null),
+          h('div',{class:'bar',style:'margin:7px 0 6px;height:8px;position:relative;overflow:visible;border-radius:4px'},h('i',{style:'display:block;height:100%;border-radius:4px;width:'+Math.min(100,p)+'%;background:'+col}),cy.ativo&&!semRitmo(k)?h('b',{style:'position:absolute;top:-3px;bottom:-3px;width:2px;border-radius:1px;left:'+Math.round(cy.f*100)+'%;background:var(--tx);opacity:.75'}):null),
           h('div',{class:'s'},brl(g)+' de '+brl(lim)),
-          (function(){var r=ritmoTxt(g,lim);return r?h('div',{style:'font-size:12.5px;font-weight:600;margin-top:2px;color:'+r[1]},r[0]):null})()))
+          (function(){var r=semRitmo(k)?null:ritmoTxt(g,lim);return r?h('div',{style:'font-size:12.5px;font-weight:600;margin-top:2px;color:'+r[1]},r[0]):null})()))
       )});
     root.insertBefore(cm,cc);
   }
@@ -1322,6 +1322,8 @@ function abreLista(titulo,get,sub,topo){
       h('div',{class:'v'},brl(x.valor)))})]);
 }
 /* Ritmo: o ciclo de uma "conta do mês" vai do dia 2 do mês anterior ao dia 1 (fechamento do cartão). */
+/* Supermercado é uma compra grande no começo e depois pequenas: ritmo não faz sentido. */
+function semRitmo(k){return k==='Supermercado'}
 function cicloMes(ym){
   var a=ymAdd(ym,-1).split('-').map(Number),b=ym.split('-').map(Number),t=today().split('-').map(Number);
   var ini=Date.UTC(a[0],a[1]-1,2),fim=Date.UTC(b[0],b[1]-1,2),hoje=Date.UTC(t[0],t[1]-1,t[2]);
@@ -1346,7 +1348,7 @@ function podeGastar(pre){
       h('div',{style:'font-size:20px;font-weight:800;color:'+col},rest>=0?'Pode. Sobram '+brl(rest):'Estoura em '+brl(-rest)),
       h('div',{class:'bar',style:'margin:8px 0 4px'},h('i',{style:'width:'+Math.min(100,pp)+'%;background:'+col})),
       h('div',{class:'s mut'},k+': '+brl(g(k))+' + '+brl(v)+' = '+brl(ap)+' de '+brl(lim)+' ('+Math.round(pp)+'%)'),
-      cy.ativo&&cy.rest>0&&rest>0?h('div',{class:'s mut',style:'margin-top:4px'},(cy.rest>=7?'Depois disso dá '+brl(rest/cy.rest*7)+' por semana (pode ser tudo num dia só, tipo sábado).':'Depois disso sobram '+brl(rest)+' até o fim do mês.')):null));
+      cy.ativo&&cy.rest>0&&rest>0&&!semRitmo(k)?h('div',{class:'s mut',style:'margin-top:4px'},(cy.rest>=7?'Depois disso dá '+brl(rest/cy.rest*7)+' por semana (pode ser tudo num dia só, tipo sábado).':'Depois disso sobram '+brl(rest)+' até o fim do mês.')):null));
     if(rest<0){
       var falta=-rest,op=ks.filter(function(x){return x!==k&&metas[x]-g(x)>=falta-0.005}).sort(function(a,b){return (metas[b]-g(b))-(metas[a]-g(a))});
       if(op.length){box.append(h('div',{class:'s mut',style:'margin:0 0 6px'},'Passar '+brl(falta)+' só neste mês, de:'));
