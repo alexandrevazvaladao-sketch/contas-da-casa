@@ -283,11 +283,11 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.11.29.41';
+const APP_VERSION = 'v2026.12.04.42';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
-var ICON={'Energia':'💡','Água':'💧','Energia/Água':'💡','Supermercado':'🛒','Carne':'🥩','Internet':'📶','Financiamento':'🏠','Seguro':'🛡️','Ração/Banho Selena':'🐶','Gasolina':'⛽','Remédio':'💊','IPTU':'🏛️','Contador':'🧾','IA':'🤖','Ipasgo':'🩺','Celular':'📱','Ifood/Delivery':'🍔','Assinaturas':'📺','Transporte':'🚗','Investimento Viagem':'✈️','Amortização':'📉','Reserva de emergência':'🏦','Gastos extras':'🛍️','Parcelas':'💳','Salário':'💰','Outros':'🏷️','Restaurante/Lazer':'🍽️','Saúde':'🩺','Carro/Manutenção':'🔧','Casa':'🛋️','Viagem':'🧳','Enxoval':'🍼','Academia':'🏋️','Compras online':'📦','Taxas':'🏦','Agnes':'👶','Fatura cartão':'💳'};
+var ICON={'Doação':'🤲','Energia':'💡','Água':'💧','Energia/Água':'💡','Supermercado':'🛒','Carne':'🥩','Internet':'📶','Financiamento':'🏠','Seguro':'🛡️','Ração/Banho Selena':'🐶','Gasolina':'⛽','Remédio':'💊','IPTU':'🏛️','Contador':'🧾','IA':'🤖','Ipasgo':'🩺','Celular':'📱','Ifood/Delivery':'🍔','Assinaturas':'📺','Transporte':'🚗','Investimento Viagem':'✈️','Amortização':'📉','Reserva de emergência':'🏦','Gastos extras':'🛍️','Parcelas':'💳','Salário':'💰','Outros':'🏷️','Restaurante/Lazer':'🍽️','Saúde':'🩺','Carro/Manutenção':'🔧','Casa':'🛋️','Viagem':'🧳','Enxoval':'🍼','Academia':'🏋️','Compras online':'📦','Taxas':'🏦','Agnes':'👶','Fatura cartão':'💳'};
 var PAL=['#3b6cf0','#f0883b','#12a37a','#d64a8c','#8e5cf0','#e0b524','#2aa9d6','#e05a4a','#5d7a95','#7cc04b','#b07a4f','#9aa6b8'];
 var DEF={
   pessoas:['Alexandre','Isabella','Casal'],
@@ -861,6 +861,7 @@ function vInicio(root){
         h('div',{class:'v',style:x.prev?'opacity:.75':''},brl(x.valor))));
     }
   });
+  cc.append(h('a',{style:'display:block;padding:12px 0 6px;color:var(--acc);cursor:pointer;font-weight:700',onclick:function(){novaConta()}},'＋ Nova conta'));
   (function(){var prox=MESES[+ymAdd(S.ym,1).split('-')[1]-1].toLowerCase(),it=monthLanc(S.ym).filter(function(x){return x.id===idGuardar(S.ym)})[0],sug=sugestaoGuardar(S.ym),outros=c.I-(it?+it.valor:0);
     cc.append(h('div',{class:'row',style:'cursor:pointer;border-top:2px dashed var(--line);margin-top:4px',onclick:function(){abreGuardar(S.ym)}},
       h('div',{class:'ic',style:'background:rgba(236,72,153,.18);color:#f472b6'},'🐷'),
@@ -1119,6 +1120,12 @@ function lrow(x,showVenc){
 }
 function ckBtn(x){return h('button',{type:'button',class:'ck'+(x.pago?' on':''),'aria-label':'Marcar como pago',onclick:function(e){e.stopPropagation();vib();togglePago(x)}},x.pago?'✓':'')}
 function togglePago(x){var ym=x._ym||S.ym;var L=monthLanc(ym).map(function(y){return y.id===x.id?Object.assign({},y,{pago:!y.pago}):y});setMonth(ym,L);toast(x.pago?'Desmarcado.':'Marcado como pago ✓');render()}
+function novaConta(){
+  var cs=S.config.cats;if(cs.indexOf('Doação')<0){var i=cs.indexOf('Outros');cs.splice(i<0?cs.length:i,0,'Doação');saveConfig()}
+  var f=(S.config.fontes||[]).filter(function(x){return !ehCartao(x)})[0]||'Boleto/Pix';
+  // conta normal, igual internet/água: repete todo mês, vira "previsto" nos meses seguintes e não entra em fatura de cartão
+  openForm({tipo:'despesa',desc:'',valor:'',cat:'Doação',fonte:f,fixa:true,data:S.ym===ymNow()?today():S.ym+'-01'},true);
+}
 function copiarFixas(){
   var prev=monthLanc(ymAdd(S.ym,-1)).filter(function(x){return x.fixa});
   var cur=monthLanc(S.ym);var have={};cur.forEach(function(x){have[x.desc+'|'+x.fonte]=1});
@@ -1529,7 +1536,7 @@ function openForm(item,draft){
   var fVenc=h('input',{type:'date',value:it.venc||''});
   var fPago=h('input',{type:'checkbox'});fPago.checked=!!it.pago;
   var fFixa=h('input',{type:'checkbox'});fFixa.checked=!!it.fixa;
-  var det=h('details',item&&(item.venc||item.fixa)?{open:true}:{},h('summary',null,'Mais opções (data, vencimento, de quem) ▾'),
+  var det=h('details',(item&&(item.venc||item.fixa))||(!item&&it.fixa)?{open:true}:{},h('summary',null,'Mais opções (data, vencimento, de quem) ▾'),
     h('label',{class:'f'},'Data',fData),
     h('label',{class:'f'},'De quem',chips(S.config.pessoas,st.pessoa,function(v){st.pessoa=v})),
     h('label',{class:'f'},'Vencimento',fVenc),
