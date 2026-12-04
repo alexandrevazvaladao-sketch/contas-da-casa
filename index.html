@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.04.44';
+const APP_VERSION = 'v2026.12.04.45';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -1602,10 +1602,10 @@ function openForm(item,draft){
   var notaW=h('div',{style:'margin:0 0 12px'},notaIn,notaBtn,notaInfo);
   function mostraItens(aberto){notaInfo.replaceChildren();var b=boxItens(it,aberto);if(b)notaInfo.append(b)}
   function lerFoto(fs){
-    notaBtn.disabled=true;notaBtn.textContent='⏳ Lendo a nota… (uns segundos)';S.lendoNota=true;
+    notaBtn.disabled=true;notaBtn.textContent='⏳ Preparando a foto 0%';S.lendoNota=true;var parar=progressoNota(function(p,e){notaBtn.textContent='⏳ '+e+' '+p+'%'});
     Promise.all(fs.slice(0,3).map(fotoPequena)).catch(function(){return []}).then(function(fotos){
       return lerNotaForm(fs).then(function(r){
-        S.lendoNota=false;notaBtn.disabled=false;notaBtn.textContent='📷 Trocar nota fiscal';
+        parar();S.lendoNota=false;notaBtn.disabled=false;notaBtn.textContent='📷 Trocar nota fiscal';
         st.fotos=fotos;st.notaData=!!r.data;it.itens=r.itens;it.loja=r.loja;if(fotos.length)it.nota=true;
         if(r.total>0)fVal.value=String(r.total.toFixed(2)).replace('.',',');
         if(r.loja&&(!fDesc.value.trim()||!item))fDesc.value=r.loja;
@@ -1613,10 +1613,10 @@ function openForm(item,draft){
         if(r.data)fData.value=r.data;
         var ym=r.data?(ehCartao(st.fonte)?mesDaFatura(st.fonte,r.data):r.data.slice(0,7)):'';if(ym&&ym<INICIO)ym=INICIO;
         mostraItens(true);
-        notaInfo.prepend(h('div',{class:'hint',style:'margin:8px 0 0'},'✓ Lido'+(r.loja?' · '+r.loja:'')+(r.data?' · compra em '+isoToBR(r.data):'')+(ym&&!item?' · entra em '+ymLabel(ym)+(ehCartao(st.fonte)?' (fatura '+st.fonte+')':''):'')+(fotos.length?' · foto anexada':'')+'. Confira o valor e salve.'));
+        notaInfo.prepend(h('div',{class:'hint',style:'margin:8px 0 0'},'✓ Lido 100%'+(r.conf!=null?' · itens batem '+r.conf+'% com o total do cupom'+(r.conf<100?' (confira)':''):'')+(r.loja?' · '+r.loja:'')+(r.data?' · compra em '+isoToBR(r.data):'')+(ym&&!item?' · entra em '+ymLabel(ym)+(ehCartao(st.fonte)?' (fatura '+st.fonte+')':''):'')+(fotos.length?' · foto anexada':'')+'. Confira o valor e salve.'));
         vib();
       });
-    }).catch(function(e){S.lendoNota=false;notaBtn.disabled=false;notaBtn.textContent='📷 Ler nota fiscal (só a foto)';try{console.warn('[nota]',e&&e.code,e&&e.message||e)}catch(_){}toast(msgErroNota(e))});
+    }).catch(function(e){try{parar()}catch(_){}S.lendoNota=false;notaBtn.disabled=false;notaBtn.textContent='📷 Ler nota fiscal (só a foto)';try{console.warn('[nota]',e&&e.code,e&&e.message||e)}catch(_){}toast(msgErroNota(e))});
   }
   mostraItens(false);
   setTimeout(ajustaTipo,0);
@@ -1696,6 +1696,12 @@ function promptNota(){
    '"descontos" = soma dos descontos (0 se não houver). "total" = VALOR A PAGAR. "loja" = nome curto da loja (ex.: "Assaí", "Drogasil"). '+
    'Se a imagem não for uma nota legível, responda {"itens": [], "total": null}.';
 }
+/* Progresso da leitura da nota: a IA não informa andamento real, então a barra é estimada por tempo (sobe rápido e desacelera, nunca passa de 92% até a resposta chegar). */
+function progressoNota(cb){var t0=Date.now(),on=true;
+  function tick(){if(!on)return;var t=(Date.now()-t0)/1000,p=Math.min(92,Math.round(92*(1-Math.exp(-t/8))));
+    cb(p,p<12?'Preparando a foto':p<30?'Enviando':p<80?'Lendo os itens':'Conferindo os valores');setTimeout(tick,250)}
+  tick();return function(){on=false}}
+function confNota(its,desc,total){if(!(total>0))return null;var soma=its.reduce(function(a,x){return a+x.t},0)-desc;return Math.max(0,Math.round((1-Math.abs(soma-total)/total)*100))}
 function lerNotaForm(files){
   return (FBMODE?geminiJSON(promptNota(),files.slice(0,3)):sampleApi.json(promptNota(),{images:files.slice(0,(sampleImg&&sampleImg.maxCount)||3)})).then(function(r){
     var its=(r&&Array.isArray(r.itens)?r.itens:[]).map(function(x){var q=+x.qtd||1,t=+x.total||((+x.unit||0)*q);t=Math.round(t*100)/100;return {n:String(x.nome||'Item').slice(0,60),q:Math.round(q*1000)/1000,v:+x.unit>0?Math.round(+x.unit*100)/100:Math.round(t/q*100)/100,t:t}}).filter(function(x){return x.t>0});
@@ -1703,11 +1709,12 @@ function lerNotaForm(files){
     var soma=its.reduce(function(s,x){return s+x.t},0);
     var total=+r.total>0?Math.round(+r.total*100)/100:Math.round((soma-desc)*100)/100;
     if(!its.length&&!(total>0))throw {code:'ilegivel'};
+    var conf=+r.total>0?confNota(its,desc,total):null;
     if(desc>0)its.push({n:'Descontos',q:1,v:-desc,t:-desc});
     var cat=S.config.cats.indexOf(r.categoria)>=0?r.categoria:'';
     var data=typeof r.data==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.data)?r.data:'';
     if(data&&(data>dPlus(today())||data<'2025-01-01'))data='';
-    return {loja:r.loja?String(r.loja).slice(0,40):'',data:data,cat:cat,itens:its,total:total};
+    return {loja:r.loja?String(r.loja).slice(0,40):'',data:data,cat:cat,itens:its,total:total,conf:conf};
   });
 }
 function msgErroNota(e){var c=e&&e.code;return c==='ilegivel'?'Não consegui ler essa nota. Tente com mais luz e a nota esticada.':c==='app_check'?'O App Check do Firebase está bloqueando a leitura da nota.':c==='ai_off'?'Leitor de nota ainda não ativado no Firebase (AI Logic).':c==='rate_limited'?'Muitas leituras agora. Tente daqui a pouco.':c==='image_rejected'?'Foto não aceita. Tente outra.':'Não consegui ler a nota. Tente de novo.'}
@@ -2524,7 +2531,7 @@ function vMercado(root){
   var acts=h('div',{class:'acts'});
   if((sampleApi&&sampleImg)||FBMODE){
     var fi=h('input',{type:'file',accept:'image/*',multiple:true,style:'display:none',onchange:function(e){var fs=[].slice.call(e.target.files||[]);if(fs.length)lerNota(fs)}});
-    acts.append(fi,h('button',{class:'b sec',disabled:S.lendoNota,onclick:function(){fi.click()}},S.lendoNota?'Lendo a nota…':'📷 Foto da nota'));
+    acts.append(fi,h('button',{class:'b sec notapct',disabled:S.lendoNota,onclick:function(){fi.click()}},S.lendoNota?'⏳ '+(S.notaPct||'Lendo a nota…'):'📷 Foto da nota'));
   }
   acts.append(h('button',{class:'b',disabled:!S.merc.itens.length&&!S.nota,onclick:finalizarMerc},'✓ Finalizar'));
   root.append(acts);
@@ -2714,23 +2721,24 @@ function cardLista(){
   }
   return card}
 function lerNota(files){
-  S.lendoNota=true;render();S.notaFotos=null;Promise.all(files.slice(0,3).map(fotoPequena)).then(function(f){S.notaFotos=f},function(){});
+  S.lendoNota=true;S.notaPct='Preparando a foto 0%';render();var parar=progressoNota(function(p,e){S.notaPct=e+' '+p+'%';var b=document.querySelector('.notapct');if(b)b.textContent='⏳ '+S.notaPct});S.notaFotos=null;Promise.all(files.slice(0,3).map(fotoPequena)).then(function(f){S.notaFotos=f},function(){});
   var prompt='As imagens são foto(s) de um cupom fiscal (NFC-e/SAT) de supermercado brasileiro. Leia TODOS os itens comprados. '+
    'Responda somente com JSON neste formato: {"loja": string|null, "data": "AAAA-MM-DD"|null, "itens": [{"nome": string, "qtd": number, "unit": number, "total": number, "grupo": "Despensa"|"Geladeira"|"Carnes"|"Hortifruti"|"Limpeza"|"Higiene"|"Casa"|"Selena"|"Agnes"|"Outros"}], "descontos": number, "total": number|null}. '+
    'Use números com ponto decimal (ex.: 12.99). "total" do item = valor final da linha. "descontos" = soma dos descontos (0 se não houver). "total" = VALOR A PAGAR do cupom. '+
    'Em "grupo" escolha onde o item se encaixa (Selena = ração e itens da cachorra; Agnes = itens de bebê). Escreva os nomes como aparecem, só abreviando o mínimo. Se a imagem não for um cupom legível, responda {"itens": [], "total": null}.';
   (FBMODE?geminiJSON(prompt,files.slice(0,4)):sampleApi.json(prompt,{images:files.slice(0,(sampleImg&&sampleImg.maxCount)||4)})).then(function(r){
     var it=(r&&Array.isArray(r.itens)?r.itens:[]).map(function(x){var t=+x.total||((+x.unit||0)*(+x.qtd||1));return {nome:String(x.nome||'Item').slice(0,60),qtd:+x.qtd||1,unit:+x.unit||0,total:Math.round(t*100)/100,grupo:GRUPOS.indexOf(x.grupo)>=0?x.grupo:''}}).filter(function(x){return x.total>0});
-    if(!it.length){toast('Não consegui ler itens nessa foto. Tente com mais luz e a nota esticada.');S.lendoNota=false;render();return}
-    S.nota={loja:r.loja?String(r.loja).slice(0,60):'',data:typeof r.data==='string'?r.data.slice(0,10):'',itens:it,descontos:+r.descontos||0,total:+r.total||null};
+    if(!it.length){parar();toast('Não consegui ler itens nessa foto. Tente com mais luz e a nota esticada.');S.lendoNota=false;render();return}
+    parar();S.nota={loja:r.loja?String(r.loja).slice(0,60):'',data:typeof r.data==='string'?r.data.slice(0,10):'',itens:it,descontos:+r.descontos||0,total:+r.total||null};S.nota.conf=+r.total>0?confNota(it.map(function(x){return {t:x.total}}),S.nota.descontos,+r.total):null;
     try{it.forEach(function(x){if(x.grupo&&x.grupo!=='Outros'&&grupoItem(x.nome)==='Outros')setGrupo(nomeItem(x.nome),x.grupo)});guardaCatalogo(it)}catch(_){}
     S.lendoNota=false;render();
-  },function(e){S.lendoNota=false;var c=e&&e.code;try{console.warn('[nota] falhou:',c,e&&e.message||e)}catch(_){}toast(c==='app_check'?'O App Check do Firebase está bloqueando a leitura da nota.':c==='ai_off'?'Leitor de nota ainda não ativado no Firebase (AI Logic).':c==='not_granted'?'Leitura de foto não autorizada.':c==='rate_limited'?'Muitas leituras agora. Tente daqui a pouco.':c==='image_rejected'?'Foto não aceita. Tente outra.':'Não consegui ler a nota. Tente de novo.');render()});
+  },function(e){parar();S.lendoNota=false;var c=e&&e.code;try{console.warn('[nota] falhou:',c,e&&e.message||e)}catch(_){}toast(c==='app_check'?'O App Check do Firebase está bloqueando a leitura da nota.':c==='ai_off'?'Leitor de nota ainda não ativado no Firebase (AI Logic).':c==='not_granted'?'Leitura de foto não autorizada.':c==='rate_limited'?'Muitas leituras agora. Tente daqui a pouco.':c==='image_rejected'?'Foto não aceita. Tente outra.':'Não consegui ler a nota. Tente de novo.');render()});
 }
 function cardNota(tot){
   var nt=S.nota,soma=nt.itens.reduce(function(s,x){return s+x.total},0),pagar=nt.total||Math.max(0,soma-nt.descontos);
   var dif=tot?Math.round((pagar-tot)*100)/100:0;
   var c=h('div',{class:'card',style:'border-color:var(--acc)'},h('h3',null,'🧾 Nota lida'+(nt.loja?' · '+nt.loja:'')),
+    nt.conf!=null?h('div',{class:'row',style:'min-height:0'},h('div',{class:'grow'},'Leitura conferida'),h('div',{class:'v '+(nt.conf>=100?'pos':'neg')},nt.conf+'%'+(nt.conf>=100?' ✓':' · confira'))):null,
     h('div',{class:'row',style:'min-height:0'},h('div',{class:'grow'},'Total da nota'),h('div',{class:'v'},brlRaw(pagar))),
     tot?h('div',{class:'row',style:'min-height:0'},h('div',{class:'grow'},'Você somou'),h('div',{class:'v'},brlRaw(tot))):null,
     tot?h('div',{class:'row',style:'min-height:0'},h('div',{class:'grow'},'Diferença'),h('div',{class:'v '+(Math.abs(dif)<0.01?'pos':'neg')},Math.abs(dif)<0.01?'bateu ✓':(dif>0?'+':'')+brlRaw(dif))):null);
