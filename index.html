@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.05.55';
+const APP_VERSION = 'v2026.12.05.56';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -703,7 +703,8 @@ function conciliaParcelas(fo,ym,R){
   if(mudou||novas||sumiram){S.parcelas=P;saveParcelas()}
   return {mudou:mudou,novas:novas,sumiram:sumiram};
 }
-function conciliaFatura(fo,ym,R){
+function rowsNC27(){return FNC27.map(function(r,i){var m=String(r[1]).match(/(\d+)\/(\d+)\s*$/);return {i:i,data:r[0],desc:r[1],valor:r[2],n:m?+m[1]:0,t:m?+m[2]:0,nome:pnome(r[1])}})}
+function conciliaFatura(fo,ym,R,seco){
   var L=monthLanc(ym).slice(),total=0;R.forEach(function(r){total+=r.valor});
   var cand=L.filter(function(x){return x.fonte===fo&&x.tipo==='despesa'&&!x.prev&&!x.virt&&x.cat!=='Fatura cartão'&&x.orig!=='planilha'&&!/^Ajuste de centavos/.test(x.desc||'')});
   var usado={},par={},adj=0,tirar={},novos=0,mant=0;
@@ -718,7 +719,7 @@ function conciliaFatura(fo,ym,R){
     N.push({id:id,desc:r.desc,valor:r.valor,tipo:'despesa',cat:autoCat(r.desc),fonte:fo,pessoa:'Casal',venc:'',pago:false,fixa:false,orig:'fatura',data:r.data});novos++});
   adj=Math.round(adj*100)/100;
   if(Math.abs(adj)>=0.005)N.push({id:'ajuste-centavos-nc-'+ym,desc:'Ajuste de centavos (igual ao app do Nubank)',valor:adj,tipo:'despesa',cat:'Taxas',fonte:fo,pessoa:'Casal',data:ym+'-01',pago:false,fixa:false,orig:'manual'});
-  setMonth(ym,N);
+  if(!seco)setMonth(ym,N);
   var sobras=N.filter(function(x){return x.fonte===fo&&x.tipo==='despesa'&&!x.prev&&x.cat!=='Fatura cartão'&&x.orig!=='fatura'&&x.orig!=='planilha'&&!/^ajuste-centavos/.test(x.id||'')&&!usado[x.id]});
   return {total:Math.round(total*100)/100,novos:novos,removidos:Object.keys(tirar).length,mantidos:mant,sobras:sobras};
 }
@@ -738,7 +739,7 @@ function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();return}
   var fo='Nubank Casal',ym='2027-01';
-  var R=FNC27.map(function(r,i){var m=String(r[1]).match(/(\d+)\/(\d+)\s*$/);return {i:i,data:r[0],desc:r[1],valor:r[2],n:m?+m[1]:0,t:m?+m[2]:0,nome:pnome(r[1])}});
+  var R=rowsNC27();
   var pa=conciliaParcelas(fo,ym,R);
   var fa=conciliaFatura(fo,ym,R);
   // centavos antigos dos meses seguintes (serviam para bater com a tela do banco de 29/11)
@@ -2243,11 +2244,13 @@ function abreCartao(fo){
   [['compras','Compras ('+compras.length+')'],['parc','Parcelas ('+parc.length+')'],['prev','Previsto ('+prev.length+')']].forEach(function(o){var b=h('button',{type:'button',onclick:function(){aba=o[0];mostra()}},o[1]);b._k=o[0];seg.append(b)});
   var porCat={};compras.concat(parc).forEach(function(x){porCat[x.cat||'Outros']=(porCat[x.cat||'Outros']||0)+(+x.valor||0)});
   var top=Object.keys(porCat).sort(function(a,b){return porCat[b]-porCat[a]}).slice(0,3);
+  var foraEl=null;if(fo==='Nubank Casal'&&ym==='2027-01'){try{var sb=conciliaFatura(fo,ym,rowsNC27(),true).sobras;if(sb.length)foraEl=h('div',{style:'margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line)'},h('div',{style:'font-weight:700;font-size:14px'},'Só no app, fora do CSV de 05/12: '+brl(sum(sb))+' ('+sb.length+')'),h('div',{class:'hint',style:'margin:2px 0 4px'},'Se não são compras deste cartão, toque e apague. Compras feitas depois de 05/12 aparecem aqui até você baixar um CSV novo.'),sb.map(linha))}catch(e){}}
   sheet([h('div',{style:'display:flex;align-items:center;gap:8px;margin-bottom:2px'},h('div',{class:'mut',style:'font-size:14px'},'Fatura de '+mes),f.V?h('span',{class:'tag',style:'background:'+cor+';color:#fff'},f.status):null),
     h('div',{style:'font-size:32px;font-weight:800;letter-spacing:-.5px'},brl(tot)),
     prev.length?h('div',{style:'margin:4px 0 6px;font-size:13px;line-height:1.45;color:var(--mut)'},'= '+brl(sum(compras)+sum(parc))+' de compras e parcelas + '+brl(sum(prev))+' de contas previstas que vão passar neste cartão ('+prev.length+'). Na tela inicial, o cartão mostra só as compras e parcelas; as previstas aparecem nas próprias linhas (Supermercado, Internet…), então nada é contado duas vezes.'):null,
     h('div',{class:'mut',style:'font-size:13px'},fo+(f.V?' · vence '+isoToBR(f.venc).slice(0,5)+' · melhor dia de compra '+isoToBR(f.melhor).slice(0,5):' · sem dia de vencimento (defina em A pagar)')),
     top.length?h('div',{class:'tags'},top.map(function(k){return h('span',{class:'tagc'},icon(k)+' '+k,h('b',null,brlRaw(porCat[k])))})):null,
+    foraEl,
     h('div',{class:'chips',style:'margin-top:10px'},
       h('button',{type:'button',class:'chip',onclick:function(){closeSheet();S.filtro={tipo:'',fonte:fo,pessoa:'',q:''};S.tab='extrato';render()}},'🏦 Bater com o banco'),
       h('button',{type:'button',class:'chip',onclick:function(){closeSheet();S.tab='mais';S.sub='parcelas';render()}},'📆 Adiantar parcelas')),
