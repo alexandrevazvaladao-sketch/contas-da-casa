@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.05.52';
+const APP_VERSION = 'v2026.12.05.53';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -888,15 +888,15 @@ function vInicio(root){
     cm.append(h('h3',null,'Quanto posso gastar'));
     var cy=cicloMes(S.ym);
     cm.append(h('div',{class:'sub',style:'margin:-6px 0 10px;line-height:1.4'},'Gastou '+brl(totG)+' de '+brl(totL)+(cy.ativo?' · dia '+(cy.dias-cy.rest)+' de '+cy.dias+' (o tracinho da barra marca o dia, menos no mercado)':'')));
-    function ritmoTxt(g,lim){if(!cy.ativo||g>=lim)return null;var d=g/lim-cy.f,sem=cy.rest>=7?'dá '+brl((lim-g)/cy.rest*7)+' por semana':'sobram '+brl(lim-g)+' até o fim';
+    function ritmoTxt(g,lim){if(!cy.ativo||lim-g<0.005)return null;var d=g/lim-cy.f,sem=cy.rest>=7?'dá '+brl((lim-g)/cy.rest*7)+' por semana':'sobram '+brl(lim-g)+' até o fim';
       if(d>0.08){var pj=cy.f>=0.2?g/cy.f:0;return ['Acima do ritmo · '+(pj>lim?'nesse ritmo fecha em '+brl(pj):sem),'#e0a019']}
       return [(d<-0.08?'Com folga':'No ritmo')+' · '+sem,'var(--ok)']}
     cm.append(h('button',{type:'button',class:'b sec full',style:'margin:0 0 6px',onclick:function(){podeGastar()}},'Cabe na meta?'));
-    mk.slice().sort(function(a,b){return ((pc[b]||0)/metas[b])-((pc[a]||0)/metas[a])}).forEach(function(k){var g=pc[k]||0,lim=metas[k],p=g/lim*100,rest=lim-g;var col=p>100?'var(--bad)':p>80?'#e0a019':'var(--ok)';
+    mk.slice().sort(function(a,b){return ((pc[b]||0)/metas[b])-((pc[a]||0)/metas[a])}).forEach(function(k){var g=pc[k]||0,lim=metas[k],rest=Math.round((lim-g)*100)/100,p=rest<0?g/lim*100:Math.min(100,g/lim*100);var col=rest<0?'var(--bad)':p>80?'#e0a019':'var(--ok)';
       cm.append(h('div',{class:'row',style:'cursor:pointer;padding:10px 0;align-items:flex-start',onclick:function(){abreLista(icon(k)+' '+k,function(){return itensCat(calc(S.ym),S.ym,k)},brl(g)+' de '+brl(lim)+' da meta',function(){return h('button',{class:'b sec full',style:'margin:0 0 10px',onclick:function(){abreRepasse(k)}},'↔ Passar saldo entre metas')})}},
         h('div',{class:'ic',style:'background:var(--chip)'},icon(k)),
         h('div',{class:'grow',style:'min-width:0'},
-          h('div',{style:'display:flex;justify-content:space-between;align-items:baseline;gap:10px'},h('div',{class:'t',style:'min-width:0;flex:1 1 auto'},k),h('b',{style:'color:'+col+';font-size:15px;white-space:nowrap'},rest>=0?'resta '+brl(rest):'passou '+brl(-rest))),
+          h('div',{style:'display:flex;justify-content:space-between;align-items:baseline;gap:10px'},h('div',{class:'t',style:'min-width:0;flex:1 1 auto'},k),h('b',{style:'color:'+col+';font-size:15px;white-space:nowrap'},rest>0?'resta '+brl(rest):rest===0?'meta atingida':'passou '+brl(-rest))),
           h('div',{class:'bar',style:'margin:7px 0 6px;height:8px;position:relative;overflow:visible;border-radius:4px'},h('i',{style:'display:block;height:100%;border-radius:4px;width:'+Math.min(100,p)+'%;background:'+col}),cy.ativo&&!semRitmo(k)?h('b',{style:'position:absolute;top:-3px;bottom:-3px;width:2px;border-radius:1px;left:'+Math.round(cy.f*100)+'%;background:var(--tx);opacity:.75'}):null),
           h('div',{class:'s'},brl(g)+' de '+brl(lim)),
           (function(){var r=semRitmo(k)?null:ritmoTxt(g,lim);return r?h('div',{style:'font-size:12.5px;font-weight:600;margin-top:2px;color:'+r[1]},r[0]):null})()))
@@ -1368,7 +1368,7 @@ function podeGastar(pre){
     if(!(v>0)){box.append(h('div',{class:'hint'},'Digite o valor para ver como a meta fica.'));return}
     var lim=metas[k],ap=g(k)+v,rest=lim-ap,pp=ap/lim*100,col=rest<0?'var(--bad)':pp>80?'#e0a019':'var(--ok)';
     box.append(h('div',{class:'card',style:'border-color:'+col+';margin:6px 0 10px'},
-      h('div',{style:'font-size:20px;font-weight:800;color:'+col},rest>=0?'Pode. Sobram '+brl(rest):'Estoura em '+brl(-rest)),
+      h('div',{style:'font-size:20px;font-weight:800;color:'+col},rest>0.004?'Pode. Sobram '+brl(rest):rest>-0.005?'Pode. Fecha exatamente na meta.':'Estoura em '+brl(-rest)),
       h('div',{class:'bar',style:'margin:8px 0 4px'},h('i',{style:'width:'+Math.min(100,pp)+'%;background:'+col})),
       h('div',{class:'s mut'},k+': '+brl(g(k))+' + '+brl(v)+' = '+brl(ap)+' de '+brl(lim)+' ('+Math.round(pp)+'%)'),
       cy.ativo&&cy.rest>0&&rest>0&&!semRitmo(k)?h('div',{class:'s mut',style:'margin-top:4px'},(cy.rest>=7?'Depois disso dá '+brl(rest/cy.rest*7)+' por semana (pode ser tudo num dia só, tipo sábado).':'Depois disso sobram '+brl(rest)+' até o fim do mês.')):null));
