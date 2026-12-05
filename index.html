@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.05.56';
+const APP_VERSION = 'v2026.12.05.57';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -704,15 +704,26 @@ function conciliaParcelas(fo,ym,R){
   return {mudou:mudou,novas:novas,sumiram:sumiram};
 }
 function rowsNC27(){return FNC27.map(function(r,i){var m=String(r[1]).match(/(\d+)\/(\d+)\s*$/);return {i:i,data:r[0],desc:r[1],valor:r[2],n:m?+m[1]:0,t:m?+m[2]:0,nome:pnome(r[1])}})}
-function conciliaFatura(fo,ym,R,seco){
+function conciliaFatura(fo,ym,R,seco,extra){
   var L=monthLanc(ym).slice(),total=0;R.forEach(function(r){total+=r.valor});
   var cand=L.filter(function(x){return x.fonte===fo&&x.tipo==='despesa'&&!x.prev&&!x.virt&&x.cat!=='Fatura cartão'&&x.orig!=='planilha'&&!/^Ajuste de centavos/.test(x.desc||'')});
-  var usado={},par={},adj=0,tirar={},novos=0,mant=0;
-  R.forEach(function(r){var e=cand.filter(function(x){return x.orig==='fatura'&&!usado[x.id]&&pnome(x.desc)===r.nome&&Math.abs((+x.valor||0)-r.valor)<0.011})[0];if(e){usado[e.id]=1;par[r.i]=e}});
-  R.forEach(function(r){if(par[r.i])return;var e=cand.filter(function(x){return x.orig==='fatura'&&!usado[x.id]&&x.data===r.data&&Math.abs((+x.valor||0)-r.valor)<0.011})[0];if(e){usado[e.id]=1;par[r.i]=e}});
-  R.forEach(function(r){if(par[r.i])return;var e=cand.filter(function(x){return x.orig!=='fatura'&&!usado[x.id]&&Math.abs((+x.valor||0)-r.valor)<0.011})[0];if(!e)return;usado[e.id]=1;
-    if(e.orig==='auto'){tirar[e.id]=1;return}par[r.i]=e;mant++;adj+=r.valor-(+e.valor||0)});
-  cand.forEach(function(x){if(x.orig==='fatura'&&!usado[x.id])tirar[x.id]=1});
+  var fn=function(x){return /^fnc27-/.test(x.id||'')},own=cand.filter(function(x){return !fn(x)});
+  var usado={},par={},adj=+extra||0,tirar={},novos=0,mant=0;
+  function dia(d){return d?Date.parse(String(d).slice(0,10)+'T12:00:00')/864e5:null}
+  function perto(x,r,j){var a=dia(x.data),b=dia(r.data);return a!=null&&b!=null&&Math.abs(a-b)<=(j||3)}
+  // 1) fatura importada antes: mesmo nome e valor, ou mesmo dia e valor
+  R.forEach(function(r){var e=own.filter(function(x){return x.orig==='fatura'&&!usado[x.id]&&pnome(x.desc)===r.nome&&Math.abs((+x.valor||0)-r.valor)<0.011})[0];if(e){usado[e.id]=1;par[r.i]=e}});
+  R.forEach(function(r){if(par[r.i])return;var e=own.filter(function(x){return x.orig==='fatura'&&!usado[x.id]&&x.data===r.data&&Math.abs((+x.valor||0)-r.valor)<0.011})[0];if(e){usado[e.id]=1;par[r.i]=e}});
+  // 2) lançamentos seus: mesmo valor, ou quase igual (até 10 centavos) com data até 3 dias de distância
+  R.forEach(function(r){if(par[r.i])return;var c=own.filter(function(x){if(x.orig==='fatura'||usado[x.id])return false;var d=Math.abs((+x.valor||0)-r.valor);return d<0.011||(d<=0.1&&perto(x,r))}).sort(function(p,q){return Math.abs(p.valor-r.valor)-Math.abs(q.valor-r.valor)});
+    var e=c[0];if(!e)return;usado[e.id]=1;if(e.orig==='auto'){tirar[e.id]=1;return}par[r.i]=e;mant++;adj+=r.valor-(+e.valor||0)});
+  // 3) uma compra do cartão que você dividiu em dois lançamentos (ex.: Amazon mercado + Amazon papéis)
+  R.forEach(function(r){if(par[r.i])return;var pool=own.filter(function(x){return x.orig!=='fatura'&&x.orig!=='auto'&&!usado[x.id]&&(+x.valor||0)>0&&(+x.valor||0)<r.valor});
+    for(var i=0;i<pool.length;i++)for(var j=i+1;j<pool.length;j++){if(par[r.i])continue;var sm=(+pool[i].valor||0)+(+pool[j].valor||0);
+      if(Math.abs(sm-r.valor)<0.011&&(perto(pool[i],r,7)||perto(pool[j],r,7))){usado[pool[i].id]=1;usado[pool[j].id]=1;par[r.i]=pool[i];mant+=2;adj+=r.valor-sm}}});
+  own.forEach(function(x){if(x.orig==='fatura'&&!usado[x.id])tirar[x.id]=1});
+  // linhas que o app criou do CSV e que agora têm um lançamento seu equivalente
+  cand.forEach(function(x){if(fn(x)&&par[+String(x.id).slice(6)])tirar[x.id]=1});
   var N=L.filter(function(x){return !tirar[x.id]&&!/^ajuste-centavos-nc-2027/.test(x.id||'')}).map(function(x){
     var r=null;R.forEach(function(q){if(par[q.i]===x)r=q});if(r&&x.orig==='fatura'&&Math.abs((+x.valor||0)-r.valor)>=0.005)return Object.assign({},x,{valor:r.valor});return x});
   R.forEach(function(r){if(par[r.i])return;var id='fnc27-'+r.i;if(N.some(function(x){return x.id===id}))return;
@@ -722,6 +733,13 @@ function conciliaFatura(fo,ym,R,seco){
   if(!seco)setMonth(ym,N);
   var sobras=N.filter(function(x){return x.fonte===fo&&x.tipo==='despesa'&&!x.prev&&x.cat!=='Fatura cartão'&&x.orig!=='fatura'&&x.orig!=='planilha'&&!/^ajuste-centavos/.test(x.id||'')&&!usado[x.id]});
   return {total:Math.round(total*100)/100,novos:novos,removidos:Object.keys(tirar).length,mantidos:mant,sobras:sobras};
+}
+function faturaNC27c(){ // v3: junta lançamentos seus com as linhas do CSV (compra dividida, centavos de diferença)
+  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v3')>=0||mg.indexOf('fatura-nc-2027-01-v2')<0)return;
+  var fo='Nubank Casal',ym='2027-01',fa=conciliaFatura(fo,ym,rowsNC27(),false,0.02);
+  S.config.migracoes=mg.concat(['fatura-nc-2027-01-v3']);saveConfig();
+  toast('Janeiro do Nubank Casal conferido: '+brlRaw(totalCartaoApp(ym,fo))+'. Juntei '+fa.removidos+' lançamento(s) repetido(s) com o CSV.'+(fa.sobras.length?' Ainda '+fa.sobras.length+' fora do CSV (veja no cartão).':''));
+  render();
 }
 function faturaNC27b(){ // centavos: totais da tela do Nubank (05/12/2026) contra o que o CSV/parcelas somam
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v2')>=0||mg.indexOf('fatura-nc-2027-01-v1')<0)return;
@@ -733,11 +751,11 @@ function faturaNC27b(){ // centavos: totais da tela do Nubank (05/12/2026) contr
     if(ex)N=L.map(function(x){return x.id===id?Object.assign({},x,{valor:Math.round(((+x.valor||0)+d)*100)/100}):x});
     else N=L.concat([{id:id,desc:'Ajuste de centavos (igual ao app do Nubank)',valor:d,tipo:'despesa',cat:'Taxas',fonte:fo,pessoa:'Casal',data:ym+'-01',pago:false,fixa:false,orig:'manual'}]);
     setMonth(ym,N)});
-  S.config.bancoFatura=bf;S.config.migracoes=mg.concat(['fatura-nc-2027-01-v2']);saveConfig();render();
+  S.config.bancoFatura=bf;S.config.migracoes=mg.concat(['fatura-nc-2027-01-v2']);saveConfig();render();setTimeout(faturaNC27c,0);
 }
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
-  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();return}
+  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();return}
   var fo='Nubank Casal',ym='2027-01';
   var R=rowsNC27();
   var pa=conciliaParcelas(fo,ym,R);
