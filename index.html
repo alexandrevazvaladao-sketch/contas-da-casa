@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.05.54';
+const APP_VERSION = 'v2026.12.05.55';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -722,9 +722,21 @@ function conciliaFatura(fo,ym,R){
   var sobras=N.filter(function(x){return x.fonte===fo&&x.tipo==='despesa'&&!x.prev&&x.cat!=='Fatura cartão'&&x.orig!=='fatura'&&x.orig!=='planilha'&&!/^ajuste-centavos/.test(x.id||'')&&!usado[x.id]});
   return {total:Math.round(total*100)/100,novos:novos,removidos:Object.keys(tirar).length,mantidos:mant,sobras:sobras};
 }
+function faturaNC27b(){ // centavos: totais da tela do Nubank (05/12/2026) contra o que o CSV/parcelas somam
+  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v2')>=0||mg.indexOf('fatura-nc-2027-01-v1')<0)return;
+  var fo='Nubank Casal',B={'2027-01':5818.59,'2027-02':3657.66,'2027-03':3146.84,'2027-04':2926.85,'2027-05':2744.82,'2027-06':1668.03,'2027-07':1570.73,'2027-08':1570.73,'2027-09':1272.73};
+  var C={'2027-01':5818.57,'2027-02':3657.79,'2027-03':3146.98,'2027-04':2926.98,'2027-05':2744.92,'2027-06':1668.12,'2027-07':1570.82,'2027-08':1570.82,'2027-09':1272.82};
+  var bf=Object.assign({},S.config.bancoFatura||{});
+  Object.keys(B).forEach(function(ym){bf[ym+'|'+fo]={v:B[ym],em:today()};var L=monthLanc(ym);if(!L.length)return;
+    var id='ajuste-centavos-nc-'+ym,d=Math.round((B[ym]-C[ym])*100)/100,ex=L.filter(function(x){return x.id===id})[0],N;
+    if(ex)N=L.map(function(x){return x.id===id?Object.assign({},x,{valor:Math.round(((+x.valor||0)+d)*100)/100}):x});
+    else N=L.concat([{id:id,desc:'Ajuste de centavos (igual ao app do Nubank)',valor:d,tipo:'despesa',cat:'Taxas',fonte:fo,pessoa:'Casal',data:ym+'-01',pago:false,fixa:false,orig:'manual'}]);
+    setMonth(ym,N)});
+  S.config.bancoFatura=bf;S.config.migracoes=mg.concat(['fatura-nc-2027-01-v2']);saveConfig();render();
+}
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
-  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0)return;
+  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();return}
   var fo='Nubank Casal',ym='2027-01';
   var R=FNC27.map(function(r,i){var m=String(r[1]).match(/(\d+)\/(\d+)\s*$/);return {i:i,data:r[0],desc:r[1],valor:r[2],n:m?+m[1]:0,t:m?+m[2]:0,nome:pnome(r[1])}});
   var pa=conciliaParcelas(fo,ym,R);
@@ -736,7 +748,7 @@ function faturaNC27(){
   Object.keys(T).forEach(function(k){var e=bf[k+'|'+fo];if(e&&Math.abs((+e.v||0)-T[k])<0.005)delete bf[k+'|'+fo]});
   bf[ym+'|'+fo]={v:fa.total,em:today()};S.config.bancoFatura=bf;
   S.config.migracoes=mg.concat(['fatura-nc-2027-01-v1']);saveConfig();
-  S.relNC27={pa:pa,fa:fa};
+  S.relNC27={pa:pa,fa:fa};setTimeout(faturaNC27b,0);
   toast('Fatura de janeiro conferida com o Nubank: '+brlRaw(fa.total)+'. '+pa.novas+' parcelas novas, '+pa.mudou+' ajustadas'+(pa.sumiram?', '+pa.sumiram+' que o banco não cobra mais':'')+'.'+(fa.sobras.length?' '+fa.sobras.length+' lançamento(s) seu(s) não estão no CSV: veja em Conferir.':''));
   render();
 }
