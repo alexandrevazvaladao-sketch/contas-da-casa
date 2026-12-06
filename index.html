@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.06.60';
+const APP_VERSION = 'v2026.12.06.62';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -748,7 +748,19 @@ function faturaNC27c(){ // v3: junta lançamentos seus com as linhas do CSV (com
 function faturaNC27d(){ // v4: lançamentos seus que o CSV mostra como parcelados (Shein 1/12, óleo 1/4) passam a ser parcelas de verdade
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v4')>=0||mg.indexOf('fatura-nc-2027-01-v3')<0)return;
   var fo='Nubank Casal',ym='2027-01',fa=conciliaFatura(fo,ym,rowsNC27(),false,0.02);
-  S.config.migracoes=mg.concat(['fatura-nc-2027-01-v4']);saveConfig();render();
+  S.config.migracoes=mg.concat(['fatura-nc-2027-01-v4']);saveConfig();render();setTimeout(faturaNC27e,0);
+}
+function faturaNC27e(){ // v5: recalcula o ajuste de centavos de fev-set para fechar exatamente com a tela do Nubank depois das parcelas novas (Shein, óleo)
+  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v5')>=0||mg.indexOf('fatura-nc-2027-01-v4')<0)return;
+  var fo='Nubank Casal',B={'2027-02':3657.66,'2027-03':3146.84,'2027-04':2926.85,'2027-05':2744.82,'2027-06':1668.03,'2027-07':1570.73,'2027-08':1570.73,'2027-09':1272.73};
+  Object.keys(B).forEach(function(ym){var L=monthLanc(ym);var id='ajuste-centavos-nc-'+ym;
+    var ex=L.filter(function(x){return x.id===id})[0],exV=ex?(+ex.valor||0):0;
+    var d=Math.round((B[ym]-(totalCartaoApp(ym,fo)-exV))*100)/100;
+    if(Math.abs(d)>=0.5)return; // diferença grande: não é centavo, não mexe
+    var N=L.filter(function(x){return x.id!==id});
+    if(Math.abs(d)>=0.005)N.push({id:id,desc:'Ajuste de centavos (igual ao app do Nubank)',valor:d,tipo:'despesa',cat:'Taxas',fonte:fo,pessoa:'Casal',data:ym+'-01',pago:false,fixa:false,orig:'manual'});
+    setMonth(ym,N)});
+  S.config.migracoes=mg.concat(['fatura-nc-2027-01-v5']);saveConfig();render();
 }
 function faturaNC27b(){ // centavos: totais da tela do Nubank (05/12/2026) contra o que o CSV/parcelas somam
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v2')>=0||mg.indexOf('fatura-nc-2027-01-v1')<0)return;
@@ -760,11 +772,11 @@ function faturaNC27b(){ // centavos: totais da tela do Nubank (05/12/2026) contr
     if(ex)N=L.map(function(x){return x.id===id?Object.assign({},x,{valor:Math.round(((+x.valor||0)+d)*100)/100}):x});
     else N=L.concat([{id:id,desc:'Ajuste de centavos (igual ao app do Nubank)',valor:d,tipo:'despesa',cat:'Taxas',fonte:fo,pessoa:'Casal',data:ym+'-01',pago:false,fixa:false,orig:'manual'}]);
     setMonth(ym,N)});
-  S.config.bancoFatura=bf;S.config.migracoes=mg.concat(['fatura-nc-2027-01-v2']);saveConfig();render();setTimeout(faturaNC27c,0);setTimeout(faturaNC27d,50);
+  S.config.bancoFatura=bf;S.config.migracoes=mg.concat(['fatura-nc-2027-01-v2']);saveConfig();render();setTimeout(faturaNC27c,0);setTimeout(faturaNC27d,50);setTimeout(faturaNC27e,100);
 }
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
-  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();faturaNC27d();return}
+  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();faturaNC27d();faturaNC27e();return}
   var fo='Nubank Casal',ym='2027-01';
   var R=rowsNC27();
   var pa=conciliaParcelas(fo,ym,R);
@@ -2254,6 +2266,13 @@ function infoFatura(fo,ym){
   var pago=!!(S.config.faturasPagas||{})[ym+'|'+fo],hj=today();
   return {V:V,fecha:fecha,venc:venc,status:pago?'Paga':hj<fecha?'Aberta':hj<=venc?'Fechada':'Vencida',melhor:fecha};
 }
+function parcInfo(x){ // separa "nome" de "parcela n/N" para mostrar na linha de baixo
+  if(!ehParc(x))return null;var d=String(x.desc||''),n=x.parcN,t=x.parcDe;
+  var m=d.match(/Parcela\s*(\d+)\s*\/\s*(\d+)/i)||d.match(/(\d+)\s*\/\s*(\d+)\s*$/);
+  if(!(n&&t)&&m){n=+m[1];t=+m[2]}if(!(n&&t))return null;
+  var nome=d.replace(/\s*[-–]?\s*Parcela\s*\d+\s*\/\s*\d+\s*$/i,'').replace(/\s*[-–]?\s*\d+\s*\/\s*\d+\s*$/,'').trim();
+  return {nome:nome||d,tag:'parcela '+n+'/'+t};
+}
 function abreCartao(fo){
   var ym=S.ym,c=calc(ym),itens=c.all.filter(function(x){return x.fonte===fo&&x.tipo==='despesa'});
   var compras=itens.filter(function(x){return !x.prev&&!x.virt&&!ehParc(x)}),
@@ -2263,7 +2282,7 @@ function abreCartao(fo){
   var cor={Aberta:'#3b82f6',Fechada:'#e0a800',Paga:'var(--ok)',Vencida:'var(--bad)'}[f.status]||'var(--mut)';
   var lista=h('div');var aba='compras';
   function linha(x){return h('div',{class:'row',style:'cursor:pointer;min-height:0;padding:9px 0',onclick:function(){closeSheet();setTimeout(function(){S.aoFechar=function(){abreCartao(fo)};if(x.proj){var p=S.parcelas.find(function(q){return q.id===x.pid});p&&openParc(p)}else if(x.prev||x.virt)editaRapido(x);else openForm(Object.assign({},x,{_ym:ym}))},220)}},
-    h('div',{class:'ic',style:'background:'+catColor(x.cat)+'22'},icon(x.cat)),h('div',{class:'grow'},h('div',{class:'t'},x.desc||'(sem descrição)'),h('div',{class:'s'},[x.cat,x.data?isoToBR(x.data).slice(0,5):'',(x.prev||x.virt)?'previsto · toque para ver de onde vem':''].filter(Boolean).join(' · '))),
+    h('div',{class:'ic',style:'background:'+catColor(x.cat)+'22'},icon(x.cat)),h('div',{class:'grow'},h('div',{class:'t'},(parcInfo(x)||{}).nome||x.desc||'(sem descrição)'),h('div',{class:'s'},[x.cat,x.data?isoToBR(x.data).slice(0,5):'',(parcInfo(x)||{}).tag,(x.prev||x.virt)?'previsto · toque para ver de onde vem':''].filter(Boolean).join(' · '))),
     h('div',{class:'v'},(x.valor<0?'−':'')+brlRaw(Math.abs(x.valor))))}
   function mostra(){lista.replaceChildren();var arr=aba==='compras'?compras.slice().sort(function(a,b){return (b.data||'')<(a.data||'')?-1:1}):aba==='parc'?parc:prev;
     if(!arr.length)lista.append(h('div',{class:'hint',style:'padding:12px 0'},aba==='prev'?'Nada previsto neste cartão.':'Nada aqui neste mês.'));arr.forEach(function(x){lista.append(linha(x))});
