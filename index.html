@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.06.63';
+const APP_VERSION = 'v2026.12.06.64';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -2285,8 +2285,8 @@ function abreCartao(fo){
     h('div',{class:'ic',style:'background:'+catColor(x.cat)+'22'},icon(x.cat)),h('div',{class:'grow'},h('div',{class:'t'},(parcInfo(x)||{}).nome||x.desc||'(sem descrição)'),h('div',{class:'s'},[x.cat,x.data?isoToBR(x.data).slice(0,5):'',(parcInfo(x)||{}).tag,(x.prev||x.virt)?'previsto · toque para ver de onde vem':''].filter(Boolean).join(' · '))),
     h('div',{class:'v'},(x.valor<0?'−':'')+brlRaw(Math.abs(x.valor))))}
   var ordP=S.ordParc||'novo';
-  var ORDS=[['novo','Mais nova primeiro'],['antigo','Mais antiga primeiro'],['maior','Maior valor'],['menor','Menor valor'],['mais','Mais parcelas'],['menos','Menos parcelas']];
-  function ordena(a){var v=function(x){return +x.valor||0},t=function(x){return (parcInfo(x)||{}).t||0},d=function(x){return x.data||''};
+  var ORDS=[['novo','Mais nova primeiro'],['antigo','Mais antiga primeiro'],['maior','Maior valor'],['menor','Menor valor'],['mais','Faltam mais parcelas'],['menos','Faltam menos parcelas']];
+  function ordena(a){var v=function(x){return +x.valor||0},t=function(x){var i=parcInfo(x);return i?i.t-i.n:0},d=function(x){return x.data||''};
     var f={novo:function(x,y){return d(x)<d(y)?1:d(x)>d(y)?-1:0},antigo:function(x,y){return d(x)<d(y)?-1:d(x)>d(y)?1:0},maior:function(x,y){return v(y)-v(x)},menor:function(x,y){return v(x)-v(y)},mais:function(x,y){return t(y)-t(x)||v(y)-v(x)},menos:function(x,y){return t(x)-t(y)||v(y)-v(x)}}[ordP]||function(){return 0};
     return a.slice().sort(f)}
   function mostra(){lista.replaceChildren();var arr=aba==='compras'?compras.slice().sort(function(a,b){return (b.data||'')<(a.data||'')?-1:1}):aba==='parc'?ordena(parc):prev;
