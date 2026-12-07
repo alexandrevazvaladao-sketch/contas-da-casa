@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.06.64';
+const APP_VERSION = 'v2026.12.07.65';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -958,13 +958,14 @@ function vInicio(root){
   linhas.forEach(function(l){
     if(l.grupo){
       var dvc=ehCartao(l.grupo)?diaVenc('fatura:'+l.grupo):0;
+      if(ehCartao(l.grupo))l.pago=!!(S.config.faturasPagas||{})[S.ym+'|'+l.grupo];
       cc.append(h('div',{class:'row'+(l.pago?' pg':''),style:'cursor:pointer',onclick:function(){if(ehCartao(l.grupo)&&!(l.n===1&&l.itens[0].cat==='Fatura cartão')){abreCartao(l.grupo);return}if(l.n===1){editaRapido(l.itens[0]);return}S.filtro={tipo:'',fonte:l.grupo,pessoa:'',q:''};S.tab='extrato';render()}},
         h('div',{class:'ic',style:'background:var(--chip)'},'💳'),
         h('div',{class:'grow'},h('div',{class:'t'},l.grupo),h('div',{class:'s'},(function(){var pv=l.itens.filter(function(x){return x.prev}).length,rn=l.n-pv,t;
           if(pv&&rn)t='previsto + '+rn+(rn>1?' compras':' compra');else if(pv)t='previsto · fatura';
           else t=l.n===1?(l.itens[0].cat==='Fatura cartão'?'fatura':'1 compra'):l.n+' compras';
           var o=[t];
-          if(l.pago&&!pv)o.push(' · ',h('span',{class:'pgt'},'✓ pago'));
+          if(l.pago)o.push(' · ',h('span',{class:'pgt'},'✓ pago'));
           else if(dvc)o.push(' · vence dia '+dvc);
           else if(ehCartao(l.grupo))o.push(' · ',h('span',{class:'sem'},'sem vencimento'));
           return o})())),
@@ -1184,6 +1185,17 @@ function editaRapido(x){
     if(fR.checked)prox.forEach(function(k){setMonth(k,monthLanc(k).map(function(y){return (y.desc===antigo&&y.tipo===x.tipo&&y.orig!=='fatura')?Object.assign({},y,{valor:v,desc:nome}):y}))});
     vib();closeSheet();toast(movido?(fF.value?(monthLanc(ym).some(function(y){return y.orig==='fatura'&&y.fonte===fF.value})?nome+' foi para o cartão '+fF.value+'. A fatura já está importada, então não somei de novo.':nome+' agora está no cartão '+fF.value):nome+' voltou para conta normal'):'Salvo: '+nome+' '+brlRaw(v)+(fR.checked?' (e nos próximos meses)':''));render();
   }
+  function cobrado(){
+    var v=parseVal(fV.value);if(!v){toast('Digite o valor.');fV.focus();return}
+    var cf=fF.value||(ehCartao(fonte0)?fonte0:'');if(!cf){toast('Escolha o cartão em "Cobrado no".');return}
+    var nome=fN.value.trim()||x.desc;nome=nome.replace(/ \(previsto\)$/,'');
+    var L0=monthLanc(ym),dup=L0.filter(function(y){return y.fonte===cf&&y.orig==='fatura'&&y.id!==x.id&&Math.abs((+y.valor||0)-v)<0.011})[0];
+    if(dup){toast('Já tem R$ '+brlRaw(v)+' na fatura importada do '+cf+' ('+(dup.desc||'')+'). Não somei de novo.');return}
+    var hj=today(),dt=hj.slice(0,7)===ym?hj:ym+'-01';
+    var L=L0.map(function(y){if(y.id!==x.id)return y;var o=Object.assign({},y,{valor:v,desc:nome,fonte:cf,prev:false,pago:false,orig:'manual',data:dt,naoRepete:true});delete o.mvc;delete o.virt;delete o.usado;return o});
+    if(rep0&&!fR.checked)protegeProximo(ym);
+    setMonth(ym,L);vib();closeSheet();toast(nome+' agora é compra real no '+cf+': '+brlRaw(v)+'. Contei uma vez só.');render();
+  }
   var resumo=null;
   if(usado0>0&&!rec){
     var rPrev=h('b',null),rResta=h('b',null),rBox=h('div',{style:'margin:2px 0 12px;padding:10px 12px;border-radius:14px;background:var(--card2,rgba(255,255,255,.06));font-size:15px;line-height:1.7'},
@@ -1213,6 +1225,7 @@ function editaRapido(x){
     rec?null:h('div',{style:'display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0'},h('span',{style:'font-weight:600'},'💳 Cobrado no'),fF),
     (!rec&&proxF.length)?h('label',{class:'chk',style:'font-size:14px'},fFm,'Mudar também em '+proxF.map(function(k){return MES3[+k.split('-')[1]-1]}).join(', ')):null,
     h('label',{class:'f'},'Nome',fN),
+    (!rec&&(x.prev||x.mvc)&&x.cat!=='Fatura cartão')?h('button',{class:'b sec full',type:'button',style:'margin:2px 0 10px',onclick:cobrado},'💳 Foi cobrado no cartão (vira compra real)'):null,
     (!rec&&x.cat==='Supermercado')?h('button',{class:'b sec full',type:'button',style:'margin:2px 0 10px',onclick:function(){closeSheet();popItens(ym)}},'🛒 Itens da compra e lista'):null,
     h('div',{class:'foot'},
       h('button',{class:'b red',style:'flex:0 0 auto',onclick:function(e){if(rep0){closeSheet();setTimeout(function(){apagaPrevisto(x,ym)},230);return}if(!e.target._c){e.target._c=1;e.target.textContent='Apagar?';return}setMonth(ym,monthLanc(ym).filter(function(y){return y.id!==x.id}));closeSheet();toast('Apagado.');render()}},'🗑'),
