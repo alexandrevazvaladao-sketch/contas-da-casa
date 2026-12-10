@@ -252,6 +252,9 @@ details summary::-webkit-details-marker{display:none}
 #view.vin>*{animation:vin .32s cubic-bezier(.22,.8,.26,1) both}
 #view.vin>*:nth-child(2){animation-delay:.04s}#view.vin>*:nth-child(3){animation-delay:.08s}#view.vin>*:nth-child(4){animation-delay:.12s}#view.vin>*:nth-child(5){animation-delay:.16s}#view.vin>*:nth-child(n+6){animation-delay:.2s}
 @keyframes vin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#view.vmd>*{animation:vmd .26s cubic-bezier(.22,.8,.26,1) both}#view.vme>*{animation:vme .26s cubic-bezier(.22,.8,.26,1) both}
+@keyframes vmd{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}@keyframes vme{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#view.vmd>*,#view.vme>*{animation:none}}
 .row,.b,.chip,.tap,.rapido button,.quick button,.tabbar button,.mstrip button,.ib,.card[onclick],.seg button{transition:transform .14s ease,background-color .2s ease,opacity .2s ease,box-shadow .2s ease}
 .row:active{background:rgba(255,255,255,.05);border-radius:12px}
 :root[data-tema="claro"] .row:active{background:rgba(0,0,0,.05)}
@@ -286,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.10.69';
+const APP_VERSION = 'v2026.12.10.70';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -898,6 +901,8 @@ function render(){
   var fn={inicio:vInicio,extrato:vExtrato,pagar:vPagar,mais:vMais,mercado:vMercado,guardado:vGuardado}[S.tab];
   if(S.tab==='mais'&&S.sub)fn={nomes:vNomes,resumo:vResumo,conferir:vConferir,precos:vPrecos,assinaturas:vAssin,parcelas:vParc,fatura:vFat,boletos:vBol,ajustes:vCfg,pessoas:vPessoas,exportar:vExport}[S.sub]||vMais;
   fn(root);
+  if(S.ultYm&&S.ultYm!==S.ym&&!S.animaTela){var dir=S.ym>S.ultYm?'vmd':'vme';root.classList.remove('vmd','vme');void root.offsetWidth;root.classList.add(dir);clearTimeout(render._m);render._m=setTimeout(function(){root.classList.remove('vmd','vme')},500)}
+  S.ultYm=S.ym;
   if(S.animaTela){S.animaTela=false;root.classList.remove('vin');void root.offsetWidth;root.classList.add('vin');clearTimeout(render._a);render._a=setTimeout(function(){root.classList.remove('vin')},700)}
   if(S.tab==='inicio'&&!S.sub)contaNumero(root);
 }
@@ -967,7 +972,7 @@ function vInicio(root){
           var o=[t];
           if(l.pago)o.push(' · ',h('span',{class:'pgt'},'✓ pago'));
           else if(dvc)o.push(' · vence dia '+dvc);
-          else if(ehCartao(l.grupo))o.push(' · ',h('span',{class:'sem'},'sem vencimento'));
+          else if(ehCartao(l.grupo))o.push(' · ',h('span',{class:'sem'},'definir dia'));
           return o})())),
         h('div',{class:'v',style:l.itens.every(function(x){return x.prev||x.mvc})?'opacity:.75':''},brl(l.valor))));
     }else{var x=l.item;
@@ -2121,6 +2126,7 @@ function vigia(){
         h('div',null,p.titulo+(x?': '+(x.desc||'')+' '+brlRaw(x.valor):'')),h('div',{style:'opacity:.75;font-size:12px'},'Toque para conferir')),
       h('button',{type:'button',class:'shx',style:'position:static','aria-label':'Fechar',onclick:function(){al.replaceChildren()}},'✕')));
     try{navigator.vibrate&&navigator.vibrate([60,60,60])}catch(e){}
+    clearTimeout(vigia._t);vigia._t=setTimeout(function(){var a=al.firstChild;if(!a)return;a.style.transition='opacity .3s,transform .3s';a.style.opacity='0';a.style.transform='translateY(12px)';setTimeout(function(){al.replaceChildren()},320)},7000);
   }
   P.forEach(function(p){vistos[p.key]=1});
   try{localStorage.setItem('cc-vistos-prob',JSON.stringify(vistos))}catch(e){}
@@ -2313,9 +2319,12 @@ function abreCartao(fo){
   var foraEl=null;if(fo==='Nubank Casal'&&ym==='2027-01'){try{var sb=conciliaFatura(fo,ym,rowsNC27(),true).sobras;if(sb.length)foraEl=h('div',{style:'margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line)'},h('div',{style:'font-weight:700;font-size:14px'},'Só no app, fora do CSV de 05/12: '+brl(sum(sb))+' ('+sb.length+')'),h('div',{class:'hint',style:'margin:2px 0 4px'},'Se não são compras deste cartão, toque e apague. Compras feitas depois de 05/12 aparecem aqui até você baixar um CSV novo.'),sb.map(linha))}catch(e){}}
   sheet([h('div',{style:'display:flex;align-items:center;gap:8px;margin-bottom:2px'},h('div',{class:'mut',style:'font-size:14px'},'Fatura de '+mes),f.V?h('span',{class:'tag',style:'background:'+cor+';color:#fff'},f.status):null),
     h('div',{style:'font-size:32px;font-weight:800;letter-spacing:-.5px'},brl(tot)),
-    prev.length?h('div',{style:'margin:4px 0 6px;font-size:13px;line-height:1.45;color:var(--mut)'},'= '+brl(sum(compras)+sum(parc))+' de compras e parcelas + '+brl(sum(prev))+' de contas previstas que vão passar neste cartão ('+prev.length+'). Na tela inicial, o cartão mostra só as compras e parcelas; as previstas aparecem nas próprias linhas (Supermercado, Internet…), então nada é contado duas vezes.'):null,
+    prev.length?(function(){var ex=h('div',{class:'hint',style:'display:none;margin:4px 0 0;line-height:1.45'},'Na tela inicial o cartão mostra só compras e parcelas; os previstos aparecem nas próprias linhas (Supermercado, Internet…). Nada é contado duas vezes.');
+      return h('div',{style:'margin:6px 0 8px;font-size:14px;line-height:1.6'},
+        h('div',{style:'display:flex;justify-content:space-between'},h('span',{class:'mut'},'Compras e parcelas'),h('b',null,brl(sum(compras)+sum(parc)))),
+        h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('span',{class:'mut'},'Previsto ('+prev.length+') ',h('a',{style:'color:var(--acc);cursor:pointer;font-weight:700;padding:0 4px',onclick:function(){ex.style.display=ex.style.display==='none'?'':'none'}},'?')),h('b',null,brl(sum(prev)))),ex)})():null,
     h('div',{class:'mut',style:'font-size:13px'},fo+(f.V?' · vence '+isoToBR(f.venc).slice(0,5)+' · melhor dia de compra '+isoToBR(f.melhor).slice(0,5):' · sem dia de vencimento (defina em A pagar)')),
-    top.length?h('div',{class:'tags'},top.map(function(k){return h('span',{class:'tagc'},icon(k)+' '+k,h('b',null,brlRaw(porCat[k])))})):null,
+    top.length?h('div',{class:'tags',style:'flex-wrap:wrap;overflow:visible'},top.map(function(k){return h('span',{class:'tagc'},icon(k)+' '+k,h('b',null,brlRaw(porCat[k])))})):null,
     foraEl,
     h('div',{class:'chips',style:'margin-top:10px'},
       h('button',{type:'button',class:'chip',onclick:function(){closeSheet();S.filtro={tipo:'',fonte:fo,pessoa:'',q:''};S.tab='extrato';render()}},'🏦 Bater com o banco'),
