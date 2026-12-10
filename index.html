@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.10.71';
+const APP_VERSION = 'v2026.12.10.72';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -446,6 +446,13 @@ function sugereCortes(ym,falta){ // divide o corte entre todos, proporcional ao 
 function corteNecessario(ym){ // corte mensal igual em ym e nos meses negativos seguintes para o guardado nunca ficar negativo
   var f=fluxo(ym),D=[-f.res],m=ym;for(var i=0;i<5;i++){m=ymAdd(m,1);var r=fluxo(m).res;if(r>=-0.5)break;D.push(-r)}
   var acc=0,X=0;D.forEach(function(d,j){acc+=d;X=Math.max(X,(acc-f.G)/(j+1))});return {X:Math.max(0,Math.ceil(X)),meses:D.length};
+}
+function rotuloAjuste(ym){
+  var f=fluxo(ym);if(f.com<-0.5)return '✂️ Ajustar gastos para não ficar negativo';
+  var m=ym,neg=[],tot=0;for(var i=0;i<5;i++){m=ymAdd(m,1);var r=fluxo(m).res;if(r>=-0.5)break;neg.push(m);tot+=-r}
+  if(!neg.length)return '✂️ Ajustar gastos';
+  var nm=function(k){return MES3[+k.split('-')[1]-1]};
+  return '✂️ '+(neg.length>1?nm(neg[0])+' a '+nm(neg[neg.length-1])+' vão faltar ':nm(neg[0])+' vai faltar ')+brl(Math.max(0,tot-f.com))+' · ajustar';
 }
 function abreAjuste(ym){
   var f=fluxo(ym),cn=corteNecessario(ym),falta=cn.X,mes=MESES[+ym.split('-')[1]-1].toLowerCase(),L=sugereCortes(ym,falta);
@@ -950,7 +957,7 @@ function vInicio(root){
     c.I>0?h('div',{class:'cmp',style:'cursor:pointer;text-decoration:underline dotted',onclick:function(){listaGuardar(S.ym)}},'🐷 Separado para guardar neste mês: '+brl(c.I)+' ✎'):null,
     linhaGuardado(S.ym),
     botaoGuardarProx(S.ym),
-    ((fluxo(S.ym).com<-0.5||(fluxo(S.ym).G>0&&corteNecessario(S.ym).X>0))&&ajustaveis(S.ym).length)?h('button',{class:'b sec full',style:'margin-top:10px;background:rgba(255,255,255,.1);color:#ffb4b4;border:1px solid rgba(255,138,138,.35);font-weight:700',onclick:function(){abreAjuste(S.ym)}},'✂️ Ajustar gastos para não ficar negativo'):null));
+    ((fluxo(S.ym).com<-0.5||(fluxo(S.ym).G>0&&corteNecessario(S.ym).X>0))&&ajustaveis(S.ym).length)?h('button',{class:'b sec full',style:'margin-top:10px;background:rgba(255,255,255,.1);color:#ffb4b4;border:1px solid rgba(255,138,138,.35);font-weight:700',onclick:function(){abreAjuste(S.ym)}},rotuloAjuste(S.ym)):null));
   if(S.owner&&S.pedidos.length)root.append(cardPedidos());
   (function(){var cf=cardConferirInicio();if(cf)root.append(cf);var co=cardOfInicio();if(co)root.append(co);var cg=cardGastoHoje();if(cg)root.append(cg)})();
   root.append(h('button',{class:'b sec full',style:'margin:-4px 0 12px',onclick:abrePossoComprar},'🤔 Posso comprar isso?'));
