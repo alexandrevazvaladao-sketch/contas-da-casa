@@ -286,7 +286,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.07.67';
+const APP_VERSION = 'v2026.12.10.69';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -302,7 +302,7 @@ var DEF={
 var INICIO='2026-12',METAS_DESDE='2027-01';
 function metasBase(ym){return ym>=METAS_DESDE?(S.config.metas||{}):{}}
 function metasDo(ym){var b=Object.assign({},metasBase(ym)),a=(S.config.metasAjuste||{})[ym];if(a)Object.keys(a).forEach(function(k){b[k]=Math.max(0,(+b[k]||0)+a[k])});return b}
-var S={config:JSON.parse(JSON.stringify(DEF)),months:{},parcelas:[],ym:(ymNow()<'2026-12'?'2026-12':ymNow()),tab:'inicio',sub:'',hide:false,filtro:{tipo:'',fonte:'',pessoa:'',q:''},bol:{text:'',rows:[]},fat:{text:'',rows:[],fonte:'',pessoa:'',invert:false,replace:true},loaded:false,of:null,last:{},
+var S={config:JSON.parse(JSON.stringify(DEF)),months:{},parcelas:[],ym:(ymNow()<'2027-01'?'2027-01':ymNow()),tab:'inicio',sub:'',hide:false,filtro:{tipo:'',fonte:'',pessoa:'',q:''},bol:{text:'',rows:[]},fat:{text:'',rows:[],fonte:'',pessoa:'',invert:false,replace:true},loaded:false,of:null,last:{},
   me:null,owner:false,membros:null,pedidos:[],meuPedido:false,names:{},gateReady:false,booting:true,merc:{itens:[],limite:0,upd:0},entry:'',qtd:1,nota:null,lendoNota:false};
 var db=null,wq={},userApi=null,mcp=null,sampleApi=null,sampleImg=false;
 var FBMODE=!!(window.firebase&&window.FB_CONFIG),fbAuth=null;
@@ -556,9 +556,9 @@ function calc(ym){
   var aberta={};Object.keys(imp).forEach(function(f){var i=infoFatura(f,ym);if(i&&i.status==='Aberta')aberta[f]=1});
   L=L.filter(function(x){return !(x.prev&&!x.mvc&&imp[x.fonte]&&!(aberta[x.fonte]&&x.cat!=='Fatura cartão'))});
   var real={};L.forEach(function(x){if(!x.prev&&!x.mvc&&x.tipo==='despesa'&&(x.orig!=='fatura'||(aberta[x.fonte]&&!ehParc(x)))&&x.orig!=='planilha'&&!x.adiant&&x.cat!=='Parcelas'&&x.cat!=='Fatura cartão')real[x.cat]=(real[x.cat]||0)+(+x.valor||0)});
-  var temPrev={};L.forEach(function(x){if(x.prev)temPrev[x.cat]=1});
+  var temPrev={};L.forEach(function(x){if(x.prev||x.mvc)temPrev[x.cat]=1});
   if(temPrev['Gastos extras'])Object.keys(real).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras'){real['Gastos extras']=(real['Gastos extras']||0)+real[k];delete real[k]}});
-  L=L.map(function(x){if(!x.prev||x.tipo!=='despesa'||x.cat==='Fatura cartão'||!real[x.cat])return x;var usa=Math.min(real[x.cat],+x.valor||0);real[x.cat]-=usa;return Object.assign({},x,{valor:Math.round((x.valor-usa)*100)/100,usado:usa})}).filter(function(x){return !(x.prev&&x.usado&&x.valor<=0)});
+  L=L.map(function(x){if(!(x.prev||x.mvc)||x.tipo!=='despesa'||x.cat==='Fatura cartão'||!real[x.cat])return x;var usa=Math.min(real[x.cat],+x.valor||0);real[x.cat]-=usa;return Object.assign({},x,{valor:Math.round((x.valor-usa)*100)/100,usado:usa})}).filter(function(x){return !((x.prev||x.mvc)&&x.usado&&x.valor<=0)});
   var all=L.concat(proj);
   // Igual à planilha: investimento não entra nas despesas; "ainda sobra" = saldo + investimentos.
   var rec=all.filter(function(x){return x.tipo==='receita'}),des=all.filter(function(x){return x.tipo==='despesa'}),inv=all.filter(function(x){return x.tipo==='investimento'});
