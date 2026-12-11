@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.11.79';
+const APP_VERSION = 'v2026.12.11.80';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -728,6 +728,12 @@ var FNC27B=[["2026-12-11", "Lambe Lambe Sorveteria", 105.0], ["2026-12-11", "Max
 function rowsNC27b(){return FNC27B.map(function(r,i){var m=String(r[1]).match(/(\d+)\/(\d+)\s*$/);return {i:i,data:r[0],desc:r[1],valor:r[2],n:m?+m[1]:0,t:m?+m[2]:0,nome:pnome(r[1])}})}
 window.__conc6=function(){var R=rowsNC27b();var f=conciliaFatura('Nubank Casal','2027-01',R,true,0.03,'fnc27b-');var p=conciliaParcelas('Nubank Casal','2027-01',R,'pnc27b-',true);
   return JSON.stringify({novosL:f.novosL,tiradosL:f.tiradosL,total:f.total,novos:f.novos,removidos:f.removidos,mantidos:f.mantidos,sobras:f.sobras.map(function(x){return x.desc+' '+x.valor+' '+x.data}),parc:p,cartaoAgora:totalCartaoApp('2027-01','Nubank Casal')})};
+var FNI27=[["2026-12-13", "Pix no Crédito - CINTHIA GAREEN RIOS GUIMARAES", 345.36], ["2026-12-09", "Amazon Marketplace", 52.66], ["2026-12-08", "Shopee *Bitenferalumin - Parcela 1/6", 67.0], ["2026-12-06", "226 - Riachuelo-Go Pas - Parcela 3/3", 193.32], ["2026-12-06", "Disney Plus", 69.9], ["2026-12-06", "Hiper Festa - Parcela 2/2", 87.77], ["2026-12-06", "Atacarejopryme - Parcela 2/2", 50.46], ["2026-12-06", "Eldorado Estetica - Parcela 8/12", 100.0], ["2026-12-06", "Zp*Gabriela - Parcela 4/6", 150.0], ["2026-12-06", "Jim.Com* Viva Eletro - Parcela 6/12", 700.03], ["2026-12-06", "Raia Drogasil - Parcela 2/3", 46.05], ["2026-12-06", "Amazonmktplc*Paulocesa - Parcela 5/5", 45.09]];
+function rowsDe(A){return A.map(function(r,i){var m=String(r[1]).match(/(\d+)\/(\d+)\s*$/);return {i:i,data:r[0],desc:r[1],valor:r[2],n:m?+m[1]:0,t:m?+m[2]:0,nome:pnome(r[1])}})}
+window.__concI=function(){var fo='Nubank Isabella',R=rowsDe(FNI27);var f=conciliaFatura(fo,'2027-01',R,true,0,'fni27-');var p=conciliaParcelas(fo,'2027-01',R,'pni27-',true);
+  var par=(S.parcelas||[]).filter(function(x){return x.fonte===fo}).map(function(x){return x.desc+' '+x.valor+' '+x.atual+'/'+x.total+' '+x.mes+(x.origem?' O':'')});
+  var fut={};for(var k=0;k<13;k++){var m=ymAdd('2027-01',k);var c=calc(m);fut[m]=Math.round(sum(c.all.filter(function(x){return x.fonte===fo&&x.tipo==='despesa'}))*100)/100+' lump:'+c.all.filter(function(x){return x.fonte===fo&&x.cat==='Fatura cartão'}).map(function(x){return x.valor}).join('+')}
+  return JSON.stringify({novosL:f.novosL,tiradosL:f.tiradosL,sobras:f.sobras.map(function(x){return x.desc+' '+x.valor+' '+x.data}),parc:p,parcelas:par,fut:fut})};
 function rowsNC27(){return FNC27.map(function(r,i){var m=String(r[1]).match(/(\d+)\/(\d+)\s*$/);return {i:i,data:r[0],desc:r[1],valor:r[2],n:m?+m[1]:0,t:m?+m[2]:0,nome:pnome(r[1])}})}
 function conciliaFatura(fo,ym,R,seco,extra,pref){pref=pref||'fnc27-';
   var L=monthLanc(ym).slice(),total=0;R.forEach(function(r){total+=r.valor});
