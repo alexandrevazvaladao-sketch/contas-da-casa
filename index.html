@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.11.80';
+const APP_VERSION = 'v2026.12.11.81';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -813,6 +813,14 @@ function faturaNC27f(){ // v6: fatura de 11/12 (CSV novo) — junta com o que j�
   S.config.migracoes=mg.concat(['fatura-nc-2027-01-v6']);saveConfig();render();
   toast('Fatura do Nubank Casal atualizada: '+f.novos+' compras novas, nada duplicado. Total '+brlRaw(totalCartaoApp(ym,fo)));
 }
+function faturaNI27(){ // fatura Nubank Isabella de 13/12 + parcelas reais nos próximos meses (no lugar do total estimado da planilha)
+  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-ni-2027-01-v1')>=0||!S.loaded||!S.cfgOk||!S.parcOk||S.booting)return;
+  var fo='Nubank Isabella',ym='2027-01',R=rowsDe(FNI27);
+  conciliaParcelas(fo,ym,R,'pni27-');var f=conciliaFatura(fo,ym,R,false,0,'fni27-');
+  Object.keys(S.months).filter(function(k){return k>ym}).forEach(function(k){var L=monthLanc(k),N=L.filter(function(x){return !(x.prev&&x.cat==='Fatura cartão'&&x.fonte===fo)});if(N.length!==L.length)setMonth(k,N)});
+  S.config.migracoes=mg.concat(['fatura-ni-2027-01-v1']);saveConfig();render();
+  toast('Fatura da Nubank Isabella atualizada: '+f.novos+' linhas do CSV, parcelas certas nos próximos meses.');
+}
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();faturaNC27d();faturaNC27e();return}
@@ -850,7 +858,7 @@ function limpaLixo(){ // remove compras criadas por engano com valor absurdo (li
   Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
   if(n)render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();semPrevIfood();abreMesCerto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();semPrevIfood();abreMesCerto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
