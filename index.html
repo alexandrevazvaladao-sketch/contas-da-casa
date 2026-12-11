@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.11.75';
+const APP_VERSION = 'v2026.12.11.76';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -633,7 +633,7 @@ function parseNotif(text){
 /* ---------- lançamento automático (Atalho do iPhone: automação "Transação" da Carteira) ----------
    O Atalho abre o app com ?add=VALOR&d=LOJA&c=CARTÃO. A compra entra sozinha no mês em que a fatura vai ser paga. */
 var AUTO_PEND=null;
-(function(){try{var q=new URLSearchParams(location.search);if(q.get('t')){var pt=q.get('t').split('|');AUTO_PEND={valor:pt[0]||'',desc:pt[1]||'',cartao:pt[2]||''};history.replaceState(null,'',location.pathname)}else if(q.get('add')||q.get('n')){AUTO_PEND={valor:q.get('add')||'',desc:q.get('d')||'',cartao:q.get('c')||'',texto:q.get('n')||''};history.replaceState(null,'',location.pathname)}}catch(e){}})();
+(function(){try{var q=new URLSearchParams(location.search);if(q.get('t')){var pt=q.get('t').split('|');AUTO_PEND=(+String(pt[0]).replace(',','.')>1e6)?null:{valor:pt[0]||'',desc:pt[1]||'',cartao:pt[2]||''};history.replaceState(null,'',location.pathname)}else if(q.get('add')||q.get('n')){AUTO_PEND={valor:q.get('add')||'',desc:q.get('d')||'',cartao:q.get('c')||'',texto:q.get('n')||''};history.replaceState(null,'',location.pathname)}}catch(e){}})();
 function fonteDoCartao(c){
   c=String(c||'').toLowerCase();var F=S.config.fontes||[],map=S.config.cartaoMapa||{};
   for(var k in map){if(k&&c.indexOf(k.toLowerCase())>=0)return map[k]}
@@ -657,6 +657,7 @@ function mesDaFatura(fonte,data){
 function lancarAuto(r){
   var v=r.valor;if(typeof v!=='number'){v=String(v||'').replace(/[^\d,.\-]/g,'');if(/,\d{1,2}$/.test(v))v=v.replace(/\./g,'').replace(',','.');v=parseFloat(v)}
   if(!(v>0)&&r.texto){var p=parseNotif(r.texto);if(p){v=p.valor;r.desc=r.desc||p.desc}}
+  if(v>1e6)return false;
   v=Math.round(Math.abs(v||0)*100)/100;if(!v)return false;
   var desc=String(r.desc||'Compra no cartão').trim().slice(0,60),data=(r.quando&&/^\d{4}-\d{2}-\d{2}/.test(r.quando))?r.quando.slice(0,10):today();
   var fonte=fonteDoCartao(r.cartao||r.texto),ym=ehCartao(fonte)?mesDaFatura(fonte,data):data.slice(0,7);
@@ -822,7 +823,12 @@ function semPrevIfood(){ // iFood e Restaurante: conta só o que foi lançado, s
     var N=L.filter(function(x){return !(x.prev&&(x.cat==='Ifood/Delivery'||x.cat==='Restaurante/Lazer'))});if(N.length!==L.length)setMonth(ym,N)});
   S.config.migracoes=mg.concat(['ifood-sem-previsto-v1']);saveConfig();render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();faturaNC27();semPrevIfood();abreMesCerto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function limpaLixo(){ // remove compras criadas por engano com valor absurdo (link com ?t=número)
+  if(!S.loaded||!S.cfgOk||S.booting)return;var n=0;
+  Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
+  if(n)render();
+}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();semPrevIfood();abreMesCerto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
