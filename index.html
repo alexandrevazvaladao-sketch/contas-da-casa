@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.11.73';
+const APP_VERSION = 'v2026.12.11.74';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -565,10 +565,16 @@ function calc(ym){
   // só o total previsto da fatura (e o mercado) saem; assinaturas, internet etc. que ainda vão ser cobradas continuam previstas.
   var aberta={};Object.keys(imp).forEach(function(f){var i=infoFatura(f,ym);if(i&&i.status==='Aberta')aberta[f]=1});
   L=L.filter(function(x){return !(x.prev&&!x.mvc&&imp[x.fonte]&&!(aberta[x.fonte]&&x.cat!=='Fatura cartão'))});
+  // categorias com meta: o previsto é só o saldo da meta (meta − já gasto). O que passou da meta já está no cartão de quem gastou.
+  var mtM=metasDo(ym),mkM=Object.keys(mtM).filter(function(k){return +mtM[k]>0});
+  if(mkM.length){var gM={},fM={},vM={};
+    L.forEach(function(x){if(x.tipo!=='despesa'||mkM.indexOf(x.cat)<0)return;if(x.prev||x.mvc){if(!fM[x.cat]){fM[x.cat]=x.fonte;vM[x.cat]=x.mvc}}else if(!x.virt)gM[x.cat]=(gM[x.cat]||0)+(+x.valor||0)});
+    L=L.filter(function(x){return !((x.prev||x.mvc)&&x.tipo==='despesa'&&mkM.indexOf(x.cat)>=0)});
+    mkM.forEach(function(k){var r=Math.round((+mtM[k]-(gM[k]||0))*100)/100;if(r>0.004)L.push({id:'meta-'+ym+'-'+k,desc:k+' (resta da meta)',cat:k,valor:r,tipo:'despesa',fonte:fM[k]||'',pessoa:'Casal',prev:true,mvc:vM[k]||undefined,metaSaldo:true,usado:Math.round((gM[k]||0)*100)/100,pago:false})})}
   var real={};L.forEach(function(x){if(!x.prev&&!x.mvc&&x.tipo==='despesa'&&(x.orig!=='fatura'||(aberta[x.fonte]&&!ehParc(x)))&&x.orig!=='planilha'&&!x.adiant&&x.cat!=='Parcelas'&&x.cat!=='Fatura cartão')real[x.cat]=(real[x.cat]||0)+(+x.valor||0)});
   var temPrev={};L.forEach(function(x){if(x.prev||x.mvc)temPrev[x.cat]=1});
-  var mtC=metasBase(ym);if(temPrev['Gastos extras'])Object.keys(real).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras'&&!(+mtC[k]>0)){real['Gastos extras']=(real['Gastos extras']||0)+real[k];delete real[k]}});
-  L=L.map(function(x){if(!(x.prev||x.mvc)||x.tipo!=='despesa'||x.cat==='Fatura cartão'||!real[x.cat])return x;var usa=Math.min(real[x.cat],+x.valor||0);real[x.cat]-=usa;return Object.assign({},x,{valor:Math.round((x.valor-usa)*100)/100,usado:usa})}).filter(function(x){return !((x.prev||x.mvc)&&x.usado&&x.valor<=0)});
+  var mtC=mtM;if(temPrev['Gastos extras'])Object.keys(real).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras'&&!(+mtC[k]>0)){real['Gastos extras']=(real['Gastos extras']||0)+real[k];delete real[k]}});
+  L=L.map(function(x){if(!(x.prev||x.mvc)||x.tipo!=='despesa'||x.cat==='Fatura cartão'||x.metaSaldo||!real[x.cat])return x;var usa=Math.min(real[x.cat],+x.valor||0);real[x.cat]-=usa;return Object.assign({},x,{valor:Math.round((x.valor-usa)*100)/100,usado:usa})}).filter(function(x){return !((x.prev||x.mvc)&&x.usado&&x.valor<=0)});
   var all=L.concat(proj);
   // Igual à planilha: investimento não entra nas despesas; "ainda sobra" = saldo + investimentos.
   var rec=all.filter(function(x){return x.tipo==='receita'}),des=all.filter(function(x){return x.tipo==='despesa'}),inv=all.filter(function(x){return x.tipo==='investimento'});
