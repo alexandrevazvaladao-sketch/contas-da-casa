@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.10.72';
+const APP_VERSION = 'v2026.12.11.73';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -395,7 +395,7 @@ function virtuais(ym){
   if(!atual.some(planejado)){
     var k=mesModelo(ym);
     if(k){var comParc={};S.parcelas.forEach(function(p){if(!p.origem)comParc[p.fonte]=1});
-      monthLanc(k).filter(function(x){return planejado(x)&&!x.naoRepete&&x.tipo!=='investimento'&&!(x.cat==='Fatura cartão'&&comParc[x.fonte])})
+      monthLanc(k).filter(function(x){return planejado(x)&&!x.naoRepete&&x.tipo!=='investimento'&&!(ym>='2027-01'&&x.prev&&(x.cat==='Ifood/Delivery'||x.cat==='Restaurante/Lazer'))&&!(x.cat==='Fatura cartão'&&comParc[x.fonte])})
         .forEach(function(x){out.push(Object.assign({},x,{id:'v'+ym+x.id,virt:true,prev:x.tipo!=='receita',pago:false,venc:''}));tem[x.desc]=1})}
   }
   // contas marcadas "repetir todo mês" lançadas à mão: repete a mais recente de cada nome
@@ -567,7 +567,7 @@ function calc(ym){
   L=L.filter(function(x){return !(x.prev&&!x.mvc&&imp[x.fonte]&&!(aberta[x.fonte]&&x.cat!=='Fatura cartão'))});
   var real={};L.forEach(function(x){if(!x.prev&&!x.mvc&&x.tipo==='despesa'&&(x.orig!=='fatura'||(aberta[x.fonte]&&!ehParc(x)))&&x.orig!=='planilha'&&!x.adiant&&x.cat!=='Parcelas'&&x.cat!=='Fatura cartão')real[x.cat]=(real[x.cat]||0)+(+x.valor||0)});
   var temPrev={};L.forEach(function(x){if(x.prev||x.mvc)temPrev[x.cat]=1});
-  if(temPrev['Gastos extras'])Object.keys(real).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras'){real['Gastos extras']=(real['Gastos extras']||0)+real[k];delete real[k]}});
+  var mtC=metasBase(ym);if(temPrev['Gastos extras'])Object.keys(real).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras'&&!(+mtC[k]>0)){real['Gastos extras']=(real['Gastos extras']||0)+real[k];delete real[k]}});
   L=L.map(function(x){if(!(x.prev||x.mvc)||x.tipo!=='despesa'||x.cat==='Fatura cartão'||!real[x.cat])return x;var usa=Math.min(real[x.cat],+x.valor||0);real[x.cat]-=usa;return Object.assign({},x,{valor:Math.round((x.valor-usa)*100)/100,usado:usa})}).filter(function(x){return !((x.prev||x.mvc)&&x.usado&&x.valor<=0)});
   var all=L.concat(proj);
   // Igual à planilha: investimento não entra nas despesas; "ainda sobra" = saldo + investimentos.
@@ -810,7 +810,13 @@ function abreMesCerto(){ // abre no primeiro mês que ainda tem conta a pagar
     if(!L.length||L.some(function(r){return !r.pago}))break;ym=ymAdd(ym,1);mudou=true}
   if(mudou&&S.ym===S.ymInicial){S.ym=ym;render()}
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();faturaNC27();abreMesCerto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function semPrevIfood(){ // iFood e Restaurante: conta só o que foi lançado, sem previsto (a sobra variável fica em Gastos extras)
+  var mg=S.config.migracoes||[];if(mg.indexOf('ifood-sem-previsto-v1')>=0||!S.loaded||!S.cfgOk||S.booting)return;
+  Object.keys(S.months).filter(function(k){return k>='2027-01'}).forEach(function(ym){var L=monthLanc(ym);
+    var N=L.filter(function(x){return !(x.prev&&(x.cat==='Ifood/Delivery'||x.cat==='Restaurante/Lazer'))});if(N.length!==L.length)setMonth(ym,N)});
+  S.config.migracoes=mg.concat(['ifood-sem-previsto-v1']);saveConfig();render();
+}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();faturaNC27();semPrevIfood();abreMesCerto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
