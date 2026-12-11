@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.11.81';
+const APP_VERSION = 'v2026.12.11.82';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -758,13 +758,13 @@ function conciliaFatura(fo,ym,R,seco,extra,pref){pref=pref||'fnc27-';
   own.forEach(function(x){if(x.orig==='fatura'&&!usado[x.id])tirar[x.id]=1});
   // linhas que o app criou do CSV e que agora têm um lançamento seu equivalente
   cand.forEach(function(x){if(fn(x)&&par[+String(x.id).slice(pref.length)])tirar[x.id]=1});
-  var N=L.filter(function(x){return !tirar[x.id]&&!/^ajuste-centavos-nc-2027/.test(x.id||'')}).map(function(x){
+  var ajId=(fo==='Nubank Casal'?'ajuste-centavos-nc-':'ajuste-centavos-'+normNome(fo).replace(/\s+/g,'-')+'-')+ym;var N=L.filter(function(x){return !tirar[x.id]&&x.id!==ajId}).map(function(x){
     var r=null;R.forEach(function(q){if(par[q.i]===x)r=q});if(r&&x.orig==='fatura'&&Math.abs((+x.valor||0)-r.valor)>=0.005)return Object.assign({},x,{valor:r.valor});if(r&&r.t>0&&x.orig!=='fatura'&&!x.parcN)return Object.assign({},x,{parcN:r.n,parcDe:r.t});return x});
   R.forEach(function(r){if(par[r.i])return;var id=pref+r.i;if(N.some(function(x){return x.id===id}))return;
     var her=L.filter(function(x){return tirar[x.id]&&Math.abs((+x.valor||0)-r.valor)<0.011&&perto(x,r)})[0];
     N.push({id:id,desc:r.desc,valor:r.valor,tipo:'despesa',cat:her?her.cat:autoCat(r.desc),fonte:fo,pessoa:'Casal',venc:'',pago:false,fixa:false,orig:'fatura',data:r.data});novos++});
   adj=Math.round(adj*100)/100;
-  if(Math.abs(adj)>=0.005)N.push({id:'ajuste-centavos-nc-'+ym,desc:'Ajuste de centavos (igual ao app do Nubank)',valor:adj,tipo:'despesa',cat:'Taxas',fonte:fo,pessoa:'Casal',data:ym+'-01',pago:false,fixa:false,orig:'manual'});
+  if(Math.abs(adj)>=0.005)N.push({id:ajId,desc:'Ajuste de centavos (igual ao app do Nubank)',valor:adj,tipo:'despesa',cat:'Taxas',fonte:fo,pessoa:'Casal',data:ym+'-01',pago:false,fixa:false,orig:'manual'});
   if(!seco)setMonth(ym,N);
   var sobras=N.filter(function(x){return x.fonte===fo&&x.tipo==='despesa'&&!x.prev&&x.cat!=='Fatura cartão'&&x.orig!=='fatura'&&x.orig!=='planilha'&&!/^ajuste-centavos/.test(x.id||'')&&!usado[x.id]});
   var antes={};L.forEach(function(x){antes[x.id]=1});
@@ -821,6 +821,13 @@ function faturaNI27(){ // fatura Nubank Isabella de 13/12 + parcelas reais nos p
   S.config.migracoes=mg.concat(['fatura-ni-2027-01-v1']);saveConfig();render();
   toast('Fatura da Nubank Isabella atualizada: '+f.novos+' linhas do CSV, parcelas certas nos próximos meses.');
 }
+function restauraAjNC(){ // devolve o ajuste de centavos do Nubank Casal apagado sem querer
+  var mg=S.config.migracoes||[];if(mg.indexOf('aj-nc-restaura-v1')>=0||!S.loaded||!S.cfgOk||!S.parcOk||S.booting)return;
+  var ym='2027-01',fo='Nubank Casal',L=monthLanc(ym),id='ajuste-centavos-nc-'+ym;
+  if(!L.some(function(x){return x.id===id})){var d=Math.round((6122.16-totalCartaoApp(ym,fo))*100)/100;
+    if(Math.abs(d)>=0.005&&Math.abs(d)<0.5)setMonth(ym,L.concat([{id:id,desc:'Ajuste de centavos (igual ao app do Nubank)',valor:d,tipo:'despesa',cat:'Taxas',fonte:fo,pessoa:'Casal',data:ym+'-01',pago:false,fixa:false,orig:'manual'}]))}
+  S.config.migracoes=mg.concat(['aj-nc-restaura-v1']);saveConfig();render();
+}
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();faturaNC27d();faturaNC27e();return}
@@ -858,7 +865,7 @@ function limpaLixo(){ // remove compras criadas por engano com valor absurdo (li
   Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
   if(n)render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();semPrevIfood();abreMesCerto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();semPrevIfood();abreMesCerto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
