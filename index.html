@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.14.84';
+const APP_VERSION = 'v2026.12.14.85';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -2120,6 +2120,7 @@ function ofLanca(t){var it={id:'of'+t.id,desc:t.desc||'Compra no cartão',valor:
 // Compras do banco entram sozinhas (só as depois do último CSV, para não repetir o que veio da planilha/CSV).
 var OF_AUTO_DESDE='2026-12-12';
 function ofAuto(){
+  if(true)return;  // desligado até conferir (v85)
   if(!S.of||!S.loaded||!S.cfgOk||S.booting)return;
   var desde=S.config.ofAutoDesde||OF_AUTO_DESDE,P=ofRevisar().filter(function(t){return t.data>=desde});if(!P.length)return;
   var porMes={};P.forEach(function(t){(porMes[t.ym]=porMes[t.ym]||[]).push(t)});
@@ -3310,6 +3311,7 @@ function initFirebase(){
       window.location.replace(location.pathname+'?v='+encodeURIComponent(nova)+location.hash)})();
   }
   window.__checarVersao=function(){verificar()};
+  window.__cc=function(){return {S:S,monthLanc:monthLanc,setMonth:setMonth,ofRevisar:ofRevisar,mesDaFatura:mesDaFatura,ofFaturas:ofFaturas}};
   function verificar(){
     if(verificando||recarregando||!navigator.onLine||typeof fetch!=='function')return;verificando=true;
     fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(txt){
