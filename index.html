@@ -3311,7 +3311,7 @@ function initFirebase(){
       window.location.replace(location.pathname+'?v='+encodeURIComponent(nova)+location.hash)})();
   }
   window.__checarVersao=function(){verificar()};
-  window.__cc=function(){return {S:S,monthLanc:monthLanc,setMonth:setMonth,ofRevisar:ofRevisar,mesDaFatura:mesDaFatura,ofFaturas:ofFaturas}};
+  window.__cc=function(){return {calc:calc,totalCartaoApp:totalCartaoApp,parcelasDoMes:parcelasDoMes,saveParcelas:saveParcelas,saveConfig:saveConfig,S:S,monthLanc:monthLanc,setMonth:setMonth,ofRevisar:ofRevisar,mesDaFatura:mesDaFatura,ofFaturas:ofFaturas}};
   function verificar(){
     if(verificando||recarregando||!navigator.onLine||typeof fetch!=='function')return;verificando=true;
     fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(txt){
