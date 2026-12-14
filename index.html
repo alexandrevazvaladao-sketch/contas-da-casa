@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.14.85';
+const APP_VERSION = 'v2026.12.14.86';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -2105,11 +2105,13 @@ function ofRevisar(){
   var ign=S.config.ofIgn||[],usado={},out=[];
   C.slice().sort(function(a,b){return a.data<b.data?-1:1}).forEach(function(t){
     if(ign.indexOf(t.id)>=0)return;
+    if(t.parc||t.data>today())return;   // parcelas já vêm do cadastro de parcelas do app; data futura = parcela agendada
     var ym=ehCartao(t.fonte)?mesDaFatura(t.fonte,t.data):t.data.slice(0,7);if(ym<INICIO)return;
+    var novo=t.data>=(S.config.ofAutoDesde||OF_AUTO_DESDE);   // depois do último CSV: confere compra a compra, mesmo em mês que veio da fatura
     var achou=false;
     [ymAdd(ym,-1),ym,ymAdd(ym,1)].forEach(function(m){if(achou)return;
       var L=monthLanc(m);
-      if(m===ym&&L.some(function(x){return x.fonte===t.fonte&&x.orig==='fatura'&&!x.prev})){achou=true;return}   // mês já veio da fatura
+      if(!novo&&m===ym&&L.some(function(x){return x.fonte===t.fonte&&x.orig==='fatura'&&!x.prev})){achou=true;return}   // mês já veio da fatura
       L.forEach(function(x){if(achou||usado[x.id]||x.fonte!==t.fonte||x.tipo!=='despesa')return;
         if(x.id==='of'+t.id||Math.abs((+x.valor||0)-t.valor)<=0.011){usado[x.id]=1;achou=true}})});
     if(!achou)out.push(Object.assign({ym:ym},t))});
@@ -2120,7 +2122,7 @@ function ofLanca(t){var it={id:'of'+t.id,desc:t.desc||'Compra no cartão',valor:
 // Compras do banco entram sozinhas (só as depois do último CSV, para não repetir o que veio da planilha/CSV).
 var OF_AUTO_DESDE='2026-12-12';
 function ofAuto(){
-  if(true)return;  // desligado até conferir (v85)
+  if(!window.__ofAutoOn)return;  // TESTE
   if(!S.of||!S.loaded||!S.cfgOk||S.booting)return;
   var desde=S.config.ofAutoDesde||OF_AUTO_DESDE,P=ofRevisar().filter(function(t){return t.data>=desde});if(!P.length)return;
   var porMes={};P.forEach(function(t){(porMes[t.ym]=porMes[t.ym]||[]).push(t)});
