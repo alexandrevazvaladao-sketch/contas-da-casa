@@ -840,19 +840,26 @@ function iaFixa(){ // IA de janeiro: mensalidade é 120 (o valor que estava soma
   var ym='2027-01',L=monthLanc(ym),ch=false;var N=L.map(function(x){if(x.cat==='IA'&&(x.prev||x.mvc)&&Math.abs((+x.valor||0)-203.93)<0.02){ch=true;return Object.assign({},x,{valor:120})}return x});
   if(ch)setMonth(ym,N);S.config.migracoes=mg.concat(['ia-fixa-v1']);saveConfig();render();
 }
-// IA nos próximos meses: a mensalidade fixa é só R$ 120. Os valores maiores do plano somavam uso lançado à parte.
-// Mês com plano próprio e sem IA prevista ganha a linha de 120 (cópia da de janeiro).
-var IA_FIXA=120;
+// IA nos próximos meses: o único custo fixo de IA é a mensalidade de R$ 118,40. Os outros lançamentos de IA
+// (Custo Claude, Anthropic avulso, IA para prova…) são uso avulso: não se repetem nem ficam previstos.
+// Em cada mês de janeiro/2027 em diante fica uma linha prevista de IA, de 118,40.
+var IA_FIXA=118.40;
 function iaFixa2(){
-  var mg=S.config.migracoes||[];if(mg.indexOf('ia-fixa-v2')>=0||!S.loaded||!S.cfgOk||S.booting)return;
+  var mg=S.config.migracoes||[];if(mg.indexOf('ia-fixa-v3')>=0||!S.loaded||!S.cfgOk||S.booting)return;
   function prevIA(x){return x.cat==='IA'&&x.tipo==='despesa'&&x.orig!=='fatura'&&(x.prev||x.mvc||planejado(x))}
-  var base=null;Object.keys(S.months).sort().forEach(function(k){if(!base&&k>='2027-01')monthLanc(k).forEach(function(x){if(!base&&prevIA(x))base=x})});
-  Object.keys(S.months).filter(function(k){return k>='2027-01'}).sort().forEach(function(k){
-    var L=monthLanc(k),ch=false,tem=false;
-    var N=L.map(function(x){if(!prevIA(x))return x;tem=true;if(Math.abs((+x.valor||0)-IA_FIXA)<0.005)return x;ch=true;return Object.assign({},x,{valor:IA_FIXA})});
-    if(!tem&&base&&L.some(planejado)){ch=true;var nv=Object.assign({},base,{id:uid(),valor:IA_FIXA,pago:false,venc:'',orig:'previsao',prev:true});delete nv.naoRepete;delete nv.usado;N=N.concat([nv])}
-    if(ch)setMonth(k,N)});
-  S.config.migracoes=mg.concat(['ia-fixa-v2']);saveConfig();render();
+  function principal(L){var c=L.filter(prevIA);if(!c.length)return null;
+    return c.filter(function(x){return /^ia\b/i.test(nomeBase(x.desc))})[0]||c.slice().sort(function(p,q){return Math.abs(p.valor-IA_FIXA)-Math.abs(q.valor-IA_FIXA)})[0]}
+  var base=null;Object.keys(S.months).sort().forEach(function(k){if(!base&&k>='2027-01')base=principal(monthLanc(k))});
+  Object.keys(S.months).sort().forEach(function(k){
+    var L=monthLanc(k),ch=false,pr=k>='2027-01'?principal(L):null;
+    var N=L.filter(function(x){if(k>='2027-01'&&prevIA(x)&&x!==pr){ch=true;return false}return true}).map(function(x){
+      if(x===pr){if(Math.abs((+x.valor||0)-IA_FIXA)<0.005&&nomeBase(x.desc)==='IA')return x;ch=true;return Object.assign({},x,{valor:IA_FIXA,desc:'IA',usado:undefined})}
+      // IA lançada à mão como "repetir todo mês" (que não é a mensalidade) para de se repetir
+      if(x.cat==='IA'&&x.fixa&&!planejado(x)&&Math.abs((+x.valor||0)-IA_FIXA)>IA_FIXA*0.1){ch=true;return Object.assign({},x,{fixa:false,naoRepete:true})}
+      return x});
+    if(k>='2027-01'&&!pr&&base&&L.some(planejado)){ch=true;var nv=Object.assign({},base,{id:uid(),desc:'IA',valor:IA_FIXA,pago:false,venc:'',orig:'previsao',prev:true});delete nv.naoRepete;delete nv.usado;N=N.concat([nv])}
+    if(ch)setMonth(k,N.map(function(x){if(x.usado===undefined&&'usado' in x){var y=Object.assign({},x);delete y.usado;return y}return x}))});
+  S.config.migracoes=mg.concat(['ia-fixa-v3']);saveConfig();render();
 }
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
@@ -1201,7 +1208,7 @@ function assinaturas(){
     if(x.tipo!=='despesa'||x.cat==='Parcelas'||/\d+\/\d+/.test(x.desc||''))return;
     var n=normNome(x.desc);if(!n)return;
     // IA: só a mensalidade fixa conta como assinatura; os outros lançamentos de IA são uso avulso
-    if(x.cat==='IA'&&!x.prev&&!x.mvc&&!planejado(x)&&!x.fixa&&Math.abs((+x.valor||0)-IA_FIXA)>IA_FIXA*0.1)return;
+    if(x.cat==='IA'&&Math.abs((+x.valor||0)-IA_FIXA)>IA_FIXA*0.1)return;
     var ehAss=x.cat==='Assinaturas'||x.cat==='IA'||ASSIN_RE.test(x.desc||'');
     var r=mapa[n]||(mapa[n]={nome:(x.desc||'').replace(/ \(previsto\)$/,'').replace(/\s*-\s*NuPay/i,''),meses:{},valor:0,fonte:x.fonte,cat:x.cat,ass:false});
     r.meses[k]=1;if(!x.prev||!r.valor){r.valor=+x.valor||0;r.fonte=x.fonte;r.ult=k}r.ass=r.ass||ehAss;r.fixa=r.fixa||x.fixa||x.prev;
@@ -1214,7 +1221,10 @@ function assinaturas(){
   var temReal={};arr.forEach(function(r){if(!r.soPlan)temReal[r.cat]=1});
   arr=arr.filter(function(r){return !(r.soPlan&&temReal[r.cat])});
   return arr.filter(function(r){return r.ass||(Object.keys(r.meses).length>=2&&r.valor<400&&!/energia|água|financiamento|agnes|supermercado|carne|delivery|restaurante|outros gastos/i.test(r.nome))})
-    .filter(function(r){return r.valor>0}).sort(function(a,b){return b.valor-a.valor});
+    .filter(function(r){return r.valor>0}).sort(function(a,b){return b.valor-a.valor})
+    // a mesma cobrança com dois nomes (ex.: "Seguro" previsto e "Pg *Hinova" na fatura): fica uma linha só, a que se repete
+    .reduce(function(acc,r){var i=-1;acc.forEach(function(o,j){if(i<0&&o.cat===r.cat&&Math.abs(o.valor-r.valor)<=Math.max(0.5,r.valor*0.02))i=j});
+      if(i<0)acc.push(r);else if(r.fixa&&!acc[i].fixa)acc[i]=r;return acc},[]);
 }
 // a assinatura aparece nos próximos 3 meses? (lançada, prevista ou repetida)
 function assinNoFuturo(r){var falta=[],n=normNome(r.nome),ini=ymAdd(ymNow(),1);
