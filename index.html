@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.18.90';
+const APP_VERSION = 'v2026.12.18.91';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -882,6 +882,14 @@ function assinDedupe(){
     if(N.length!==monthLanc(k).length)setMonth(k,N)});
   S.config.migracoes=mg.concat(['assin-dedupe-v1']);saveConfig();if(n){render();toast(n+' previsão duplicada removida'+(n>1?'s':'')+'.')}
 }
+// "Foi cobrado no cartão" marcado antes da v91 ficou com o dia 1 do mês da fatura (ex.: 01/01). Passa para hoje, o dia do ajuste.
+function dataCobrado(){
+  var mg=S.config.migracoes||[];if(mg.indexOf('data-cobrado-v1')>=0||!S.loaded||!S.cfgOk||S.booting)return;
+  var hj=today();Object.keys(S.months).forEach(function(k){var ch=false;
+    var N=monthLanc(k).map(function(x){if(x.orig==='manual'&&x.naoRepete&&!x.prev&&x.data===k+'-01'&&x.data>hj&&!/^Ajuste de centavos/.test(x.desc||'')){ch=true;return Object.assign({},x,{data:hj})}return x});
+    if(ch)setMonth(k,N)});
+  S.config.migracoes=mg.concat(['data-cobrado-v1']);saveConfig();render();
+}
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();faturaNC27d();faturaNC27e();return}
@@ -919,7 +927,7 @@ function limpaLixo(){ // remove compras criadas por engano com valor absurdo (li
   Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
   if(n)render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();assinDedupe();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();dataCobrado();assinDedupe();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
@@ -1338,7 +1346,7 @@ function editaRapido(x){
     var nome=fN.value.trim()||x.desc;nome=nome.replace(/ \(previsto\)$/,'');
     var L0=monthLanc(ym),dup=L0.filter(function(y){return y.fonte===cf&&y.orig==='fatura'&&y.id!==x.id&&Math.abs((+y.valor||0)-v)<0.011})[0];
     if(dup){toast('Já tem R$ '+brlRaw(v)+' na fatura importada do '+cf+' ('+(dup.desc||'')+'). Não somei de novo.');return}
-    var hj=today(),dt=hj.slice(0,7)===ym?hj:ym+'-01';
+    var dt=today();   // dia em que foi lançado (antes ia para o dia 1 do mês da fatura)
     var L=L0.map(function(y){if(y.id!==x.id)return y;var o=Object.assign({},y,{valor:v,desc:nome,fonte:cf,prev:false,pago:false,orig:'manual',data:dt,naoRepete:true});delete o.mvc;delete o.virt;delete o.usado;return o});
     if(rep0&&!fR.checked)protegeProximo(ym);
     setMonth(ym,L);vib();closeSheet();toast(nome+' agora é compra real no '+cf+': '+brlRaw(v)+'. Contei uma vez só.');render();
@@ -2466,7 +2474,9 @@ function abreCartao(fo){
   var ORDC=[['novo','Mais nova primeiro'],['antigo','Mais antiga primeiro'],['maior','Maior valor'],['menor','Menor valor'],['cat','Por categoria']];
   var pos={};itens.forEach(function(x,i){pos[x.id]=i});
   function dKey(x){var d=String(x.data||x.dataNota||'');var m=d.match(/^(\d{2})\/(\d{2})\/(\d{4})/);if(m)d=m[3]+'-'+m[2]+'-'+m[1];return d.slice(0,10)}
-  function ordenaC(a){var v=function(x){return +x.valor||0},p=function(x){return pos[x.id]||0};
+  // data no futuro (contas fixas e ajustes lançados no dia 1 do mês da fatura) não é data de compra: vai para o fim
+  var hj=today();function dCompra(x){var d=dKey(x);return d>hj?'':d}
+  function ordenaC(a){var v=function(x){return +x.valor||0},p=function(x){return pos[x.id]||0},dKey=dCompra;
     // mesma data: o lançado por último vem antes; sem data vai para o fim
     var novo=function(x,y){var a1=dKey(x),b1=dKey(y);if(a1!==b1){if(!a1)return 1;if(!b1)return -1;return a1<b1?1:-1}return p(y)-p(x)};
     var f={novo:novo,antigo:function(x,y){var a1=dKey(x),b1=dKey(y);if(a1!==b1){if(!a1)return 1;if(!b1)return -1;return a1<b1?-1:1}return p(x)-p(y)},maior:function(x,y){return v(y)-v(x)||novo(x,y)},menor:function(x,y){return v(x)-v(y)||novo(x,y)},cat:function(x,y){return String(x.cat||'').localeCompare(String(y.cat||''),'pt')||novo(x,y)}}[ordC]||novo;
