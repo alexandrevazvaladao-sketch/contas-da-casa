@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.18.89';
+const APP_VERSION = 'v2026.12.18.90';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -400,9 +400,12 @@ function virtuais(ym){
   }
   // contas marcadas "repetir todo mês" lançadas à mão: repete a mais recente de cada nome
   Object.keys(S.months).filter(function(k){return k<ym&&k>=INICIO}).sort().reverse().forEach(function(k){
-    monthLanc(k).forEach(function(x){if(x.fixa&&!x.naoRepete&&!planejado(x)&&x.orig!=='fatura'&&!tem[x.desc]){tem[x.desc]=1;out.push(Object.assign({},x,{id:'v'+ym+x.id,virt:true,prev:x.tipo==='despesa',pago:false,venc:''}))}})});
+    monthLanc(k).forEach(function(x){if(x.fixa&&!x.naoRepete&&!planejado(x)&&x.orig!=='fatura'&&!tem[x.desc]&&!mesmaConta(x,atual.concat(out))){tem[x.desc]=1;out.push(Object.assign({},x,{id:'v'+ym+x.id,virt:true,prev:x.tipo==='despesa',pago:false,venc:''}))}})});
   return out;
 }
+// mesma conta com outro nome: mesma categoria e valor parecido (ex.: "Contador" previsto e "Pg *Contaja" fixo)
+// (no mesmo cartão; em Assinaturas/IA, que juntam vários serviços, precisa ter também o mesmo valor)
+function mesmaConta(x,L){var v=+x.valor||0,porValor=x.cat==='Assinaturas'||x.cat==='IA';return L.some(function(y){return y!==x&&y.id!==x.id&&y.tipo===x.tipo&&y.cat===x.cat&&(y.fonte||'')===(x.fonte||'')&&y.cat!=='Fatura cartão'&&(planejado(y)||((y.prev||y.mvc)&&!y.fixa))&&(!porValor||Math.abs((+y.valor||0)-v)<=Math.max(0.5,v*0.05))})}
 function materializa(ym){var V=virtuais(ym);if(!V.length)return {};var mapa={},novos=V.map(function(x){var y=Object.assign({},x,{id:uid(),orig:'previsao'});delete y.virt;mapa[x.id]=y.id;return y});setMonth(ym,monthLanc(ym).concat(novos));return mapa}
 /* ---------- guardado (reserva) ----------
    S.config.guardado = valor guardado antes de dezembro/2026 (informado por vocês).
@@ -870,6 +873,15 @@ function assinPrevistas(){
     setMonth(ym,monthLanc(ym).concat([{id:uid(),desc:nome,valor:r.valor,tipo:'despesa',cat:r.cat||'Assinaturas',fonte:r.fonte,pessoa:'Casal',data:'',venc:'',pago:false,fixa:true,prev:true,orig:'manual'}]));n++});
   S.config.migracoes=mg.concat(['assin-prev-v1']);saveConfig();if(n)render();
 }
+function assinDedupe(){
+  var mg=S.config.migracoes||[];if(mg.indexOf('assin-dedupe-v1')>=0||!S.loaded||!S.cfgOk||S.booting)return;
+  var n=0;Object.keys(S.months).filter(function(k){return k>='2027-01'}).forEach(function(k){var L=monthLanc(k).concat(virtuais(k).filter(function(v){return !v.fixa}));
+    function criada(y){return y.fixa&&y.prev&&y.orig==='manual'&&!y.data}
+    var N=monthLanc(k).filter(function(x){if(!criada(x))return true;var v=+x.valor||0,porValor=x.cat==='Assinaturas'||x.cat==='IA';
+      var dup=L.some(function(y){return y!==x&&!criada(y)&&y.tipo==='despesa'&&y.cat===x.cat&&(y.fonte||'')===(x.fonte||'')&&(!porValor||Math.abs((+y.valor||0)-v)<=Math.max(0.5,v*0.05))});if(dup)n++;return !dup});
+    if(N.length!==monthLanc(k).length)setMonth(k,N)});
+  S.config.migracoes=mg.concat(['assin-dedupe-v1']);saveConfig();if(n){render();toast(n+' previsão duplicada removida'+(n>1?'s':'')+'.')}
+}
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();faturaNC27d();faturaNC27e();return}
@@ -907,7 +919,7 @@ function limpaLixo(){ // remove compras criadas por engano com valor absurdo (li
   Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
   if(n)render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();assinDedupe();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
@@ -1239,7 +1251,8 @@ function assinaturas(){
 function assinNoFuturo(r){var falta=[],n=normNome(r.nome),ini=ymAdd(ymNow(),1);
   for(var i=0;i<3;i++){var k=ymAdd(ini,i);var L=monthLanc(k).concat(virtuais(k));
     var tem=L.some(function(x){if(x.tipo!=='despesa')return false;if(normNome(nomeBase(x.desc))===n)return true;
-      return (x.cat==='IA'||x.cat==='Assinaturas')&&x.cat===r.cat&&(x.prev||x.mvc||planejado(x)||x.fixa)&&Math.abs((+x.valor||0)-r.valor)<=Math.max(0.5,r.valor*0.1)});
+      if(x.cat!==r.cat)return false;
+      return (r.cat==='Assinaturas'||r.cat==='IA')?Math.abs((+x.valor||0)-r.valor)<=Math.max(0.5,r.valor*0.1):(x.fonte||'')===(r.fonte||'')});
     if(!tem)falta.push(k)}
   return {ok:!falta.length,falta:falta}}
 // cria a linha fixa (repete todo mês) a partir do primeiro mês em que falta
