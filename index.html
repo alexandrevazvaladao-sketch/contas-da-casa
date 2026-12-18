@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.14.87';
+const APP_VERSION = 'v2026.12.18.88';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -566,16 +566,18 @@ function calc(ym){
   var aberta={};Object.keys(imp).forEach(function(f){var i=infoFatura(f,ym);if(i&&i.status==='Aberta')aberta[f]=1});
   L=L.filter(function(x){return !(x.prev&&!x.mvc&&imp[x.fonte]&&!(aberta[x.fonte]&&x.cat!=='Fatura cartão'))});
   // categorias com meta: o previsto é só o saldo da meta (meta − já gasto). O que passou da meta já está no cartão de quem gastou.
-  var mtM=metasDo(ym),mkM=Object.keys(mtM).filter(function(k){var v=+mtM[k];return v>0&&v<1e6&&(S.config.cats||[]).indexOf(k)>=0});
+  var MENS={'IA':1,'Assinaturas':1};
+  var mtM=metasDo(ym),mkM=Object.keys(mtM).filter(function(k){var v=+mtM[k];return v>0&&v<1e6&&!MENS[k]&&(S.config.cats||[]).indexOf(k)>=0});
   if(mkM.length){var gM={},fM={},vM={};
     L.forEach(function(x){if(x.tipo!=='despesa'||mkM.indexOf(x.cat)<0)return;if(x.prev||x.mvc){if(!fM[x.cat]){fM[x.cat]=x.fonte;vM[x.cat]=x.mvc}}else if(!x.virt)gM[x.cat]=(gM[x.cat]||0)+(+x.valor||0)});
     L=L.filter(function(x){return !((x.prev||x.mvc)&&x.tipo==='despesa'&&mkM.indexOf(x.cat)>=0)});
     mkM.forEach(function(k){var r=Math.round((+mtM[k]-(gM[k]||0))*100)/100;if(r>0.004)L.push({id:'meta-'+ym+'-'+k,desc:k+' (resta da meta)',cat:k,valor:r,tipo:'despesa',fonte:fM[k]||'',pessoa:'Casal',prev:true,mvc:vM[k]||undefined,metaSaldo:true,usado:Math.round((gM[k]||0)*100)/100,pago:false})})}
   var real={};L.forEach(function(x){if(!x.prev&&!x.mvc&&x.tipo==='despesa'&&(x.orig!=='fatura'||(aberta[x.fonte]&&!ehParc(x)))&&x.orig!=='planilha'&&!x.adiant&&x.cat!=='Parcelas'&&x.cat!=='Fatura cartão')real[x.cat]=(real[x.cat]||0)+(+x.valor||0)});
   // mensalidades (IA, assinaturas): só a cobrança do mesmo valor abate o previsto; uso a mais é gasto extra, não sai da mensalidade
-  var MENS={'IA':1,'Assinaturas':1},rI={};L.forEach(function(x){if(MENS[x.cat]&&!x.prev&&!x.mvc&&x.tipo==='despesa'&&(x.orig!=='fatura'||(aberta[x.fonte]&&!ehParc(x)))&&x.orig!=='planilha')(rI[x.cat]=rI[x.cat]||[]).push(+x.valor||0)});
+  // um lançamento na mesma categoria com outro valor NÃO entra nem abate o fixo: é gasto a mais.
+  var rI={};L.forEach(function(x){if(MENS[x.cat]&&!x.prev&&!x.mvc&&x.tipo==='despesa'&&(x.orig!=='fatura'||(aberta[x.fonte]&&!ehParc(x)))&&x.orig!=='planilha')(rI[x.cat]=rI[x.cat]||[]).push(+x.valor||0)});
   L=L.map(function(x){if(!MENS[x.cat]||!(x.prev||x.mvc)||x.tipo!=='despesa')return x;var v=+x.valor||0,lst=rI[x.cat]||[],k=-1;
-    lst.forEach(function(r,i){if(k<0&&Math.abs(r-v)<=Math.max(0.5,v*0.02))k=i});
+    lst.forEach(function(r,i){var d=Math.abs(r-v);if(d<=Math.max(0.5,v*0.1)&&(k<0||d<Math.abs(lst[k]-v)))k=i});
     if(k<0)return Object.assign({},x,{mensal:true});var u=lst.splice(k,1)[0];if(real[x.cat])real[x.cat]-=u;return Object.assign({},x,{valor:0,usado:u,mensal:true})}).filter(function(x){return !(x.mensal&&x.usado&&x.valor<=0)});
   var temPrev={};L.forEach(function(x){if(x.prev||x.mvc)temPrev[x.cat]=1});
   var mtC=mtM;if(temPrev['Gastos extras'])Object.keys(real).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras'&&mkM.indexOf(k)<0){real['Gastos extras']=(real['Gastos extras']||0)+real[k];delete real[k]}});
@@ -838,6 +840,27 @@ function iaFixa(){ // IA de janeiro: mensalidade é 120 (o valor que estava soma
   var ym='2027-01',L=monthLanc(ym),ch=false;var N=L.map(function(x){if(x.cat==='IA'&&(x.prev||x.mvc)&&Math.abs((+x.valor||0)-203.93)<0.02){ch=true;return Object.assign({},x,{valor:120})}return x});
   if(ch)setMonth(ym,N);S.config.migracoes=mg.concat(['ia-fixa-v1']);saveConfig();render();
 }
+// IA nos próximos meses: o único custo fixo de IA é a mensalidade de R$ 118,40. Os outros lançamentos de IA
+// (Custo Claude, Anthropic avulso, IA para prova…) são uso avulso: não se repetem nem ficam previstos.
+// Em cada mês de janeiro/2027 em diante fica uma linha prevista de IA, de 118,40.
+var IA_FIXA=118.40;
+function iaFixa2(){
+  var mg=S.config.migracoes||[];if(mg.indexOf('ia-fixa-v3')>=0||!S.loaded||!S.cfgOk||S.booting)return;
+  function prevIA(x){return x.cat==='IA'&&x.tipo==='despesa'&&x.orig!=='fatura'&&(x.prev||x.mvc||planejado(x))}
+  function principal(L){var c=L.filter(prevIA);if(!c.length)return null;
+    return c.filter(function(x){return /^ia\b/i.test(nomeBase(x.desc))})[0]||c.slice().sort(function(p,q){return Math.abs(p.valor-IA_FIXA)-Math.abs(q.valor-IA_FIXA)})[0]}
+  var base=null;Object.keys(S.months).sort().forEach(function(k){if(!base&&k>='2027-01')base=principal(monthLanc(k))});
+  Object.keys(S.months).sort().forEach(function(k){
+    var L=monthLanc(k),ch=false,pr=k>='2027-01'?principal(L):null;
+    var N=L.filter(function(x){if(k>='2027-01'&&prevIA(x)&&x!==pr){ch=true;return false}return true}).map(function(x){
+      if(x===pr){if(Math.abs((+x.valor||0)-IA_FIXA)<0.005&&nomeBase(x.desc)==='IA')return x;ch=true;return Object.assign({},x,{valor:IA_FIXA,desc:'IA',usado:undefined})}
+      // IA lançada à mão como "repetir todo mês" (que não é a mensalidade) para de se repetir
+      if(x.cat==='IA'&&x.fixa&&!planejado(x)&&Math.abs((+x.valor||0)-IA_FIXA)>IA_FIXA*0.1){ch=true;return Object.assign({},x,{fixa:false,naoRepete:true})}
+      return x});
+    if(k>='2027-01'&&!pr&&base&&L.some(planejado)){ch=true;var nv=Object.assign({},base,{id:uid(),desc:'IA',valor:IA_FIXA,pago:false,venc:'',orig:'previsao',prev:true});delete nv.naoRepete;delete nv.usado;N=N.concat([nv])}
+    if(ch)setMonth(k,N.map(function(x){if(x.usado===undefined&&'usado' in x){var y=Object.assign({},x);delete y.usado;return y}return x}))});
+  S.config.migracoes=mg.concat(['ia-fixa-v3']);saveConfig();render();
+}
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();faturaNC27d();faturaNC27e();return}
@@ -875,7 +898,7 @@ function limpaLixo(){ // remove compras criadas por engano com valor absurdo (li
   Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
   if(n)render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
@@ -1184,6 +1207,8 @@ function assinaturas(){
   ks.forEach(function(k){monthLanc(k).forEach(function(x){
     if(x.tipo!=='despesa'||x.cat==='Parcelas'||/\d+\/\d+/.test(x.desc||''))return;
     var n=normNome(x.desc);if(!n)return;
+    // IA: só a mensalidade fixa conta como assinatura; os outros lançamentos de IA são uso avulso
+    if(x.cat==='IA'&&Math.abs((+x.valor||0)-IA_FIXA)>IA_FIXA*0.1)return;
     var ehAss=x.cat==='Assinaturas'||x.cat==='IA'||ASSIN_RE.test(x.desc||'');
     var r=mapa[n]||(mapa[n]={nome:(x.desc||'').replace(/ \(previsto\)$/,'').replace(/\s*-\s*NuPay/i,''),meses:{},valor:0,fonte:x.fonte,cat:x.cat,ass:false});
     r.meses[k]=1;if(!x.prev||!r.valor){r.valor=+x.valor||0;r.fonte=x.fonte;r.ult=k}r.ass=r.ass||ehAss;r.fixa=r.fixa||x.fixa||x.prev;
@@ -1196,17 +1221,33 @@ function assinaturas(){
   var temReal={};arr.forEach(function(r){if(!r.soPlan)temReal[r.cat]=1});
   arr=arr.filter(function(r){return !(r.soPlan&&temReal[r.cat])});
   return arr.filter(function(r){return r.ass||(Object.keys(r.meses).length>=2&&r.valor<400&&!/energia|água|financiamento|agnes|supermercado|carne|delivery|restaurante|outros gastos/i.test(r.nome))})
-    .filter(function(r){return r.valor>0}).sort(function(a,b){return b.valor-a.valor});
+    .filter(function(r){return r.valor>0}).sort(function(a,b){return b.valor-a.valor})
+    // a mesma cobrança com dois nomes (ex.: "Seguro" previsto e "Pg *Hinova" na fatura): fica uma linha só, a que se repete
+    .reduce(function(acc,r){var i=-1;acc.forEach(function(o,j){if(i<0&&o.cat===r.cat&&Math.abs(o.valor-r.valor)<=Math.max(0.5,r.valor*0.02))i=j});
+      if(i<0)acc.push(r);else if(r.fixa&&!acc[i].fixa)acc[i]=r;return acc},[]);
 }
+// a assinatura aparece nos próximos 3 meses? (lançada, prevista ou repetida)
+function assinNoFuturo(r){var falta=[],n=normNome(r.nome),ini=ymAdd(ymNow(),1);
+  for(var i=0;i<3;i++){var k=ymAdd(ini,i);var L=monthLanc(k).concat(virtuais(k));
+    var tem=L.some(function(x){if(x.tipo!=='despesa')return false;if(normNome(nomeBase(x.desc))===n)return true;
+      return (x.cat==='IA'||x.cat==='Assinaturas')&&x.cat===r.cat&&(x.prev||x.mvc||planejado(x)||x.fixa)&&Math.abs((+x.valor||0)-r.valor)<=Math.max(0.5,r.valor*0.1)});
+    if(!tem)falta.push(k)}
+  return {ok:!falta.length,falta:falta}}
+// cria a linha fixa (repete todo mês) a partir do primeiro mês em que falta
+function prevAssin(r,ym){var nome=r.nome.replace(/ \(previsto\)$/,'');
+  setMonth(ym,monthLanc(ym).concat([{id:uid(),desc:nome,valor:r.valor,tipo:'despesa',cat:r.cat||'Assinaturas',fonte:r.fonte||'',pessoa:'Casal',data:'',venc:'',pago:false,fixa:true,prev:true,orig:'manual'}]));
+  vib();toast(nome+' previsto todo mês a partir de '+ymLabel(ym)+'.');render()}
 function vAssin(root){
   root.append(back('Assinaturas e cobranças fixas'));
   var L=assinaturas(),tot=L.reduce(function(a,r){return a+r.valor},0);
   root.append(h('div',{class:'hero',style:'padding:14px 16px'},h('small',null,'Por mês'),h('div',{class:'big',style:'font-size:30px'},brl(tot)),h('div',{class:'cmp'},'Por ano: '+brl(tot*12)+' · '+L.length+' cobranças')));
   var c=h('div',{class:'card',style:'padding:2px 12px'});
-  L.forEach(function(r){c.append(h('div',{class:'row'},h('div',{class:'ic',style:'background:var(--chip)'},icon(r.cat)),h('div',{class:'grow'},h('div',{class:'t'},r.nome),h('div',{class:'s'},(r.fonte||'')+' · '+brl(r.valor*12)+'/ano')),h('div',{class:'v'},brl(r.valor))))});
+  L.forEach(function(r){var nx=assinNoFuturo(r);
+    c.append(h('div',{class:'row'},h('div',{class:'ic',style:'background:var(--chip)'},icon(r.cat)),h('div',{class:'grow'},h('div',{class:'t'},r.nome),h('div',{class:'s'},(r.fonte||'')+' · '+brl(r.valor*12)+'/ano · ',nx.ok?h('span',{class:'pgt'},'✓ nos próximos meses'):h('span',{class:'sem'},'falta em '+nx.falta.map(ymLabel).join(', ')))),
+      nx.ok?h('div',{class:'v'},brl(r.valor)):h('div',{style:'text-align:right'},h('div',{class:'v'},brl(r.valor)),h('a',{style:'color:var(--acc);font-weight:700;font-size:13px;cursor:pointer',onclick:function(){prevAssin(r,nx.falta[0])}},'＋ prever'))))});
   if(!L.length)c.append(h('div',{class:'empty'},'Nenhuma assinatura encontrada ainda. Importe uma fatura para o app achar.'));
   root.append(c);
-  root.append(h('div',{class:'hint'},'O app acha sozinho nas faturas importadas: serviços conhecidos (Spotify, Claude, iFood Club, seguro, internet…) e cobranças que aparecem em mais de um mês. Para cortar, cancele no app do serviço e tire a linha prevista do mês.'));
+  root.append(h('div',{class:'hint'},'O app acha sozinho nas faturas importadas: serviços conhecidos (Spotify, Claude, iFood Club, seguro, internet…) e cobranças que aparecem em mais de um mês. Na IA, só a mensalidade de '+brlRaw(IA_FIXA)+' é fixa; o resto é uso avulso e não entra aqui. Lançar algo na mesma categoria não abate o valor fixo: conta como gasto a mais. Para cortar, cancele no app do serviço e tire a linha prevista do mês.'));
 }
 /* Toque numa conta: muda só o valor (e se está paga), sem formulário grande. */
 // De onde vem o valor "previsto": o que já foi gasto e abate dele, por categoria
@@ -1292,7 +1333,9 @@ function editaRapido(x){
   sheet([h('h2',null,(x.desc||'').replace(/ \(previsto\)$/,'')),
     h('div',{class:'amt'},h('span',null,'R$'),fV),
     resumo,
-    (function(){if(rec||!(x.prev||usado0>0)||x.cat==='Fatura cartão')return null;var inf=previstoInfo(ym,x0),extra=x.cat==='Gastos extras';
+    (function(){if(rec||!(x.prev||usado0>0)||x.cat==='Fatura cartão')return null;
+      if(x.cat==='IA'||x.cat==='Assinaturas')return h('div',{style:'margin:2px 0 12px;padding:10px 12px;border-radius:14px;background:var(--card2,rgba(255,255,255,.06));font-size:14px;line-height:1.5'},h('div',{style:'font-weight:700;margin-bottom:2px'},'Valor fixo'),h('div',{class:'mut'},'É a mensalidade que se repete todo mês. Só a cobrança desse mesmo valor dá baixa nela; outros lançamentos de '+x.cat+' são gasto a mais e não abatem daqui.'));
+      var inf=previstoInfo(ym,x0),extra=x.cat==='Gastos extras';
       return h('div',{style:'margin:2px 0 12px;padding:10px 12px;border-radius:14px;background:var(--card2,rgba(255,255,255,.06));font-size:14px;line-height:1.5'},
         h('div',{style:'font-weight:700;margin-bottom:2px'},'De onde vem esse valor'),
         h('div',{class:'mut'},extra?'É a reserva para gastos que não têm linha própria (Casa, Restaurante, Saúde…). Cada compra dessas categorias abate daqui; o que sobra é o "resta do previsto".':'É o valor planejado para '+(x.cat||'esta conta')+'. Cada compra lançada nessa categoria abate dele; o que sobra é o "resta do previsto".'),
@@ -2397,10 +2440,20 @@ function abreCartao(fo){
     h('div',{class:'v'},(x.valor<0?'−':'')+brlRaw(Math.abs(x.valor))))}
   var ordP=S.ordParc||'novo';
   var ORDS=[['novo','Mais nova primeiro'],['antigo','Mais antiga primeiro'],['maior','Maior valor'],['menor','Menor valor'],['mais','Faltam mais parcelas'],['menos','Faltam menos parcelas']];
-  function ordena(a){var v=function(x){return +x.valor||0},t=function(x){var i=parcInfo(x);return i?i.t-i.n:0},d=function(x){return x.data||''};
+  var ordC=S.ordCompras||'novo';
+  var ORDC=[['novo','Mais nova primeiro'],['antigo','Mais antiga primeiro'],['maior','Maior valor'],['menor','Menor valor'],['cat','Por categoria']];
+  var pos={};itens.forEach(function(x,i){pos[x.id]=i});
+  function dKey(x){var d=String(x.data||x.dataNota||'');var m=d.match(/^(\d{2})\/(\d{2})\/(\d{4})/);if(m)d=m[3]+'-'+m[2]+'-'+m[1];return d.slice(0,10)}
+  function ordenaC(a){var v=function(x){return +x.valor||0},p=function(x){return pos[x.id]||0};
+    // mesma data: o lançado por último vem antes; sem data vai para o fim
+    var novo=function(x,y){var a1=dKey(x),b1=dKey(y);if(a1!==b1){if(!a1)return 1;if(!b1)return -1;return a1<b1?1:-1}return p(y)-p(x)};
+    var f={novo:novo,antigo:function(x,y){var a1=dKey(x),b1=dKey(y);if(a1!==b1){if(!a1)return 1;if(!b1)return -1;return a1<b1?-1:1}return p(x)-p(y)},maior:function(x,y){return v(y)-v(x)||novo(x,y)},menor:function(x,y){return v(x)-v(y)||novo(x,y)},cat:function(x,y){return String(x.cat||'').localeCompare(String(y.cat||''),'pt')||novo(x,y)}}[ordC]||novo;
+    return a.slice().sort(f)}
+  function ordena(a){var v=function(x){return +x.valor||0},t=function(x){var i=parcInfo(x);return i?i.t-i.n:0},d=function(x){return dKey(x)};
     var f={novo:function(x,y){return d(x)<d(y)?1:d(x)>d(y)?-1:0},antigo:function(x,y){return d(x)<d(y)?-1:d(x)>d(y)?1:0},maior:function(x,y){return v(y)-v(x)},menor:function(x,y){return v(x)-v(y)},mais:function(x,y){return t(y)-t(x)||v(y)-v(x)},menos:function(x,y){return t(x)-t(y)||v(y)-v(x)}}[ordP]||function(){return 0};
     return a.slice().sort(f)}
-  function mostra(){lista.replaceChildren();var arr=aba==='compras'?compras.slice().sort(function(a,b){return (b.data||'')<(a.data||'')?-1:1}):aba==='parc'?ordena(parc):prev;
+  function mostra(){lista.replaceChildren();var arr=aba==='compras'?ordenaC(compras):aba==='parc'?ordena(parc):prev;
+    if(aba==='compras'&&compras.length>1){var selC=h('select',{style:'width:100%;margin:6px 0 4px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--tx);font-size:14px',onchange:function(){ordC=selC.value;S.ordCompras=ordC;mostra()}},ORDC.map(function(o){return h('option',{value:o[0]},'Ordenar: '+o[1])}));selC.value=ordC;lista.append(selC)}
     if(aba==='parc'&&parc.length>1){var sel=h('select',{style:'width:100%;margin:6px 0 4px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--chip);color:var(--tx);font-size:14px',onchange:function(){ordP=sel.value;S.ordParc=ordP;mostra()}},ORDS.map(function(o){return h('option',{value:o[0]},'Ordenar: '+o[1])}));sel.value=ordP;lista.append(sel)}
     if(!arr.length)lista.append(h('div',{class:'hint',style:'padding:12px 0'},aba==='prev'?'Nada previsto neste cartão.':'Nada aqui neste mês.'));arr.forEach(function(x){lista.append(linha(x))});
     [].forEach.call(seg.children,function(b){b.classList.toggle('on',b._k===aba)})}
