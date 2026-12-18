@@ -861,6 +861,15 @@ function iaFixa2(){
     if(ch)setMonth(k,N.map(function(x){if(x.usado===undefined&&'usado' in x){var y=Object.assign({},x);delete y.usado;return y}return x}))});
   S.config.migracoes=mg.concat(['ia-fixa-v3']);saveConfig();render();
 }
+// Toda assinatura cobrada num cartão (iFood Club, Spotify, Disney Plus…) fica prevista nos próximos meses.
+// Entra como conta fixa que se repete, a partir do primeiro mês em que falta. IA só a mensalidade fixa (assinaturas() já filtra).
+function assinPrevistas(){
+  var mg=S.config.migracoes||[];if(mg.indexOf('assin-prev-v1')>=0||!S.loaded||!S.cfgOk||S.booting)return;
+  var n=0;assinaturas().filter(function(r){return r.ass&&ehCartao(r.fonte)}).forEach(function(r){var nx=assinNoFuturo(r);if(nx.ok)return;
+    var ym=nx.falta[0],nome=r.nome.replace(/ \(previsto\)$/,'');
+    setMonth(ym,monthLanc(ym).concat([{id:uid(),desc:nome,valor:r.valor,tipo:'despesa',cat:r.cat||'Assinaturas',fonte:r.fonte,pessoa:'Casal',data:'',venc:'',pago:false,fixa:true,prev:true,orig:'manual'}]));n++});
+  S.config.migracoes=mg.concat(['assin-prev-v1']);saveConfig();if(n)render();
+}
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();faturaNC27d();faturaNC27e();return}
@@ -898,7 +907,7 @@ function limpaLixo(){ // remove compras criadas por engano com valor absurdo (li
   Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
   if(n)render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
