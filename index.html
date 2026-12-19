@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.18.91';
+const APP_VERSION = 'v2026.12.19.92';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -414,9 +414,14 @@ function guardadoBase(){return +((S.config.guardado||{}).valor)||0}
 /* Resultado do mês = entra − sai − o que vocês separaram para guardar.
    Guardado disponível no começo do mês = valor inicial + tudo que foi separado nos meses anteriores
    − o que já foi usado para cobrir meses negativos. "Com o guardado" = resultado + guardado disponível. */
+/* Mês finalizado: já foi pago e encerrado. Não usa o guardado nem mexe no saldo dos meses abertos.
+   S.config.mesFechado = último mês finalizado. O guardado (valor inicial) vale a partir do mês aberto. */
+function mesAberto(){var f=S.config.mesFechado,a=f?ymAdd(f,1):INICIO;return a<INICIO?INICIO:a}
+function mesFechado(ym){return ym<mesAberto()}
 function fluxo(ym){
+  if(mesFechado(ym)){var cf=calc(ym),rf=Math.round((cf.R-cf.D-cf.I)*100)/100;return {res:rf,G:0,com:rf,I:cf.I,c:cf,fechado:true}}
   var G=guardadoBase(),out=null;
-  for(var m=INICIO;m<=ym;m=ymAdd(m,1)){
+  for(var m=mesAberto();m<=ym;m=ymAdd(m,1)){
     var c=calc(m),res=Math.round((c.R-c.D-c.I)*100)/100,r={res:res,G:G,com:Math.round((res+G)*100)/100,I:c.I,c:c};
     if(m===ym){out=r;break}
     G=Math.round(Math.max(0,G+c.I+Math.min(0,res))*100)/100;
@@ -534,7 +539,7 @@ function vGuardado(root){
     h('button',{class:'b sec',onclick:editaGuardado},'Valor inicial')));
   root.append(cardCofrinhos());
   var cp=h('div',{class:'card'},h('h3',null,'Mês a mês'),h('div',{class:'hint',style:'margin:-4px 0 6px'},'O que separar num mês fica disponível nos meses seguintes. Se um mês fica negativo, ele usa o guardado.'));
-  for(var m=INICIO,i=0;i<14;m=ymAdd(m,1),i++){(function(m){var x=fluxo(m),p=m.split('-');
+  for(var m=mesAberto(),i=0;i<14;m=ymAdd(m,1),i++){(function(m){var x=fluxo(m),p=m.split('-');
     cp.append(h('div',{class:'row',style:'cursor:pointer;min-height:56px;padding:6px 0',onclick:function(){S.ym=m;vib();render();scrollTo(0,0)}},
       h('div',{class:'grow'},h('div',{class:'t'},MESES[+p[1]-1]+' '+p[0]+(m===S.ym?' ◀':'')),h('div',{class:'s'},x.G>0.005||x.I?['guardado '+brl(x.G),x.I?'separa '+brl(x.I):''].filter(Boolean).join(' · '):'sem guardado')),
       h('div',{style:'text-align:right;font-size:13px'},
@@ -553,8 +558,8 @@ function listaGuardar(ym){
 function editaGuardado(){
   var g=S.config.guardado||{};
   var fV=h('input',{type:'text',inputmode:'decimal',value:g.valor?String(g.valor).replace('.',','):'',placeholder:'0,00',autocomplete:'off'});
-  sheet([h('h2',null,'Quanto vocês tinham guardado antes de dezembro?'),
-    h('div',{class:'hint'},'O que vocês separarem no app a partir de dezembro soma sozinho. Se não tinham nada, deixe 0.'),
+  sheet([h('h2',null,'Quanto vocês têm guardado hoje?'),
+    h('div',{class:'hint'},'Vale a partir de '+ymLabel(mesAberto()).toLowerCase()+', o mês aberto. Meses finalizados não usam o guardado. O que vocês separarem daqui pra frente soma sozinho.'),
     h('div',{class:'amt'},h('span',null,'R$'),fV),
     h('div',{class:'foot'},h('button',{class:'b',onclick:function(){S.config.guardado={valor:parseVal(fV.value),em:today()};saveConfig();closeSheet();toast('Guardado atualizado.');render()}},'Salvar'))]);
   setTimeout(function(){try{fV.focus();fV.select()}catch(e){}},250);
@@ -890,6 +895,15 @@ function dataCobrado(){
     if(ch)setMonth(k,N)});
   S.config.migracoes=mg.concat(['data-cobrado-v1']);saveConfig();render();
 }
+function fechaDez(){ // dezembro/2026 já foi pago e encerrou (Alexandre, 18/12)
+  var mg=S.config.migracoes||[];if(mg.indexOf('fecha-dez-v1')>=0||!S.loaded||!S.cfgOk||S.booting)return;
+  if(!S.config.mesFechado||S.config.mesFechado<'2026-12'){
+    // o que foi separado em dezembro continua guardado; o resultado de dezembro (já pago) não abate mais nada
+    var I=Math.round(calc('2026-12').I*100)/100,r=Object.assign({},S.config.reabre||{});r['2026-12']=guardadoBase();S.config.reabre=r;
+    if(I>0.004)S.config.guardado={valor:Math.round((guardadoBase()+I)*100)/100,em:today()};
+    S.config.mesFechado='2026-12'}
+  S.config.migracoes=mg.concat(['fecha-dez-v1']);saveConfig();render();
+}
 function faturaNC27(){
   if(!S.loaded||!S.parcOk||!S.cfgOk||S.booting)return;
   var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v1')>=0){faturaNC27b();faturaNC27c();faturaNC27d();faturaNC27e();return}
@@ -911,7 +925,7 @@ function faturaNC27(){
 
 function abreMesCerto(){ // abre no primeiro mês que ainda tem conta a pagar
   if(S.autoMesFeito||!S.loaded||S.booting)return;S.autoMesFeito=true;
-  var ym=S.ym,mudou=false;
+  var ym=S.ym,mudou=false;if(ym<mesAberto()){ym=mesAberto();mudou=true}
   for(var i=0;i<3;i++){var L;try{L=contasAPagar(ym)}catch(e){break}
     if(!L.length||L.some(function(r){return !r.pago}))break;ym=ymAdd(ym,1);mudou=true}
   if(mudou&&S.ym===S.ymInicial){S.ym=ym;render()}
@@ -927,7 +941,7 @@ function limpaLixo(){ // remove compras criadas por engano com valor absurdo (li
   Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
   if(n)render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();dataCobrado();assinDedupe();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();fechaDez();dataCobrado();assinDedupe();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
@@ -962,12 +976,13 @@ function readFatura(text){
 var TABS=[['inicio','🏠','Início'],['mercado','🛒','Mercado'],['+','',''],['pagar','📅','A pagar'],['guardado','🐷','Guardado']];
 function desenhaMeses(){
   var el=$('#mstrip');if(!el)return;
-  var hoje=ymNow(),ini=INICIO,fim=ymAdd(S.ym>hoje?S.ym:hoje,12);
+  var hoje=ymNow(),ab=mesAberto(),ini=S.verFechados?INICIO:ab,fim=ymAdd(S.ym>hoje?S.ym:hoje,12);
   if(S.ym<ini){S.ym=ini}
-  if(el._key===ini+'|'+S.ym)return;el._key=ini+'|'+S.ym;el.replaceChildren();
+  if(el._key===ini+'|'+S.ym+'|'+ab)return;el._key=ini+'|'+S.ym+'|'+ab;el.replaceChildren();
   var sel=null;
+  if(ab>INICIO)el.append(h('button',{type:'button','aria-label':S.verFechados?'Esconder meses finalizados':'Ver meses finalizados',onclick:function(){S.verFechados=!S.verFechados;if(!S.verFechados&&S.ym<ab)S.ym=ab;vib();render()}},S.verFechados?'✕':'🔒',h('small',null,S.verFechados?'fechar':'fechados')));
   for(var m=ini;m<=fim;m=ymAdd(m,1)){(function(m){var p=m.split('-');
-    var b=h('button',{type:'button',role:'tab',class:(m===S.ym?'on ':'')+(m===hoje?'hoje':''),onclick:function(){if(S.ym!==m){S.ym=m;vib();render()}}},MES3[+p[1]-1].charAt(0).toUpperCase()+MES3[+p[1]-1].slice(1),h('small',null,p[0]));
+    var b=h('button',{type:'button',role:'tab',style:m<ab?'opacity:.55':'',class:(m===S.ym?'on ':'')+(m===hoje?'hoje':''),onclick:function(){if(S.ym!==m){S.ym=m;vib();render()}}},MES3[+p[1]-1].charAt(0).toUpperCase()+MES3[+p[1]-1].slice(1),h('small',null,p[0]));
     if(m===S.ym)sel=b;el.append(b)})(m)}
   if(sel)setTimeout(function(){try{sel.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'})}catch(e){}},30);
 }
@@ -1122,6 +1137,7 @@ function vInicio(root){
     if(outros>0.009)cc.append(h('div',{class:'row',style:'cursor:pointer',onclick:function(){listaGuardar(S.ym)}},h('div',{class:'ic',style:'background:rgba(236,72,153,.18);color:#f472b6'},'🐷'),h('div',{class:'grow'},h('div',{class:'t'},'Outros valores separados'),h('div',{class:'s'},'toque para ver')),h('div',{class:'v'},brl(outros))));
   })();
   root.append(cc);
+  root.append(cardFinalizar());
   root.append(cardPrevisao());
   // entradas
   var rec=c.all.filter(function(x){return x.tipo==='receita'});
@@ -1157,6 +1173,21 @@ function vInicio(root){
 }
 function kv(l,v,cls){return h('div',{class:'kv'},h('span',null,l),h('b',{class:cls||''},v))}
 function kmil(v){v=+v||0;var a=Math.abs(v);return a>=10000?(v<0?'−':'')+'R$ '+(a/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':brl(v)}
+// Fim do mês: finalizar encerra o mês (já pago), o app passa a abrir no seguinte e o mês some da faixa de meses.
+// O guardado que ele carregava (mais o que foi separado nele) vira o valor guardado do mês seguinte.
+function cardFinalizar(){
+  var ab=mesAberto(),nm=MESES[+S.ym.split('-')[1]-1],prox=ymAdd(S.ym,1),np=MESES[+prox.split('-')[1]-1].toLowerCase();
+  if(mesFechado(S.ym)){var ult=S.ym===ymAdd(ab,-1);
+    return h('div',{class:'card',style:'padding:12px 14px'},h('div',{style:'font-weight:700'},'🔒 '+nm+' está finalizado'),h('div',{class:'hint',style:'margin:4px 0 0'},'Já foi pago. Não usa o guardado e não mexe nos meses abertos.'),
+      ult?h('button',{class:'b sec full',style:'margin-top:10px',onclick:function(e){if(!e.target._c){e.target._c=1;e.target.textContent='Reabrir '+nm.toLowerCase()+'?';return}
+        var r=S.config.reabre||{};S.config.mesFechado=ymAdd(S.ym,-1)<INICIO?'':ymAdd(S.ym,-1);if(r[S.ym]!=null)S.config.guardado={valor:r[S.ym],em:today()};saveConfig();vib();toast(nm+' reaberto.');render()}},'Reabrir '+nm.toLowerCase()):null)}
+  if(S.ym!==ab)return h('div');
+  return h('div',{class:'card',style:'padding:12px 14px'},h('div',{style:'font-weight:700'},'✅ Fechar '+nm.toLowerCase()),
+    h('div',{class:'hint',style:'margin:4px 0 10px'},'Quando tudo de '+nm.toLowerCase()+' estiver pago, finalize. O app passa a abrir em '+np+', '+nm.toLowerCase()+' fica escondido (dá para rever no 🔒 da faixa de meses) e não usa mais o guardado.'),
+    h('button',{class:'b full',onclick:function(e){if(!e.target._c){e.target._c=1;e.target.textContent='Finalizar '+nm.toLowerCase()+'? Toque de novo';return}
+      var f=fluxo(S.ym),novo=Math.round((f.G+f.I)*100)/100,r=Object.assign({},S.config.reabre||{});r[S.ym]=guardadoBase();
+      S.config.reabre=r;S.config.mesFechado=S.ym;S.config.guardado={valor:novo,em:today()};saveConfig();S.ym=prox;S.verFechados=false;vib();toast(nm+' finalizado. Abrindo '+np+'.');render();scrollTo(0,0)}},'Finalizar '+nm.toLowerCase()));
+}
 function cardPrevisao(){
   var cp=h('div',{class:'card'},h('h3',null,'Próximos meses'),h('div',{class:'sub'},'Quanto sobra ou falta em cada mês'));
   for(var i=1;i<=12;i++){(function(m){var x=fluxo(m),c=x.c,p=m.split('-');
@@ -1180,7 +1211,7 @@ function gastoLivreHoje(){
   var resta=orc-(gasto-gHoje),porDia=resta/faltam;
   // o que se compra hoje no cartão cai na fatura de um mês: se esse mês já fecha negativo (mesmo com o guardado), não sobra nada para gastar
   var F=S.config.fontes||[],cart=(S.last&&ehCartao(S.last.fonte)&&S.last.fonte)||F.filter(function(f){return /nubank.*casal/i.test(f)})[0]||F.filter(ehCartao)[0];
-  var mPag=cart?mesDaFatura(cart,hoje):mesCal;if(mPag<INICIO)mPag=INICIO;
+  var mPag=cart?mesDaFatura(cart,hoje):mesCal;if(mPag<INICIO)mPag=INICIO;if(mPag<mesAberto())mPag=mesAberto();
   var fx=fluxo(mPag),livreMes=Math.max(0,fx.com);
   var pode=Math.min(porDia-gHoje,livreMes);
   return {orc:orc,gasto:gasto,resta:orc-gasto,porDia:porDia,hojeGasto:gHoje,podeHoje:pode,faltam:faltam,ult:ult,mes:mesCal,mPag:mPag,comPag:fx.com};
@@ -1917,8 +1948,9 @@ function openForm(item,draft){
     if(ymOrig&&(o.orig==='fatura'||((o.data||'')===(item.data||'')&&(o.venc||'')===(item.venc||'')&&o.fonte===item.fonte)))ym=ymOrig;   // editar sem mudar data/cartão: fica no mesmo mês
     else ym=(o.data&&ehCartao(o.fonte)&&o.tipo==='despesa')?mesDaFatura(o.fonte,o.data):((o.data||o.venc||'').slice(0,7)||ymOrig||S.ym);
     if(ym<INICIO)ym=INICIO;
+    if(!ymOrig&&ym<mesAberto())ym=mesAberto();   // mês finalizado não recebe lançamento novo
     if(!ymOrig&&!st.notaData&&o.tipo==='despesa'&&ehCartao(o.fonte)&&o.data===defData&&defData!==today()){o.data=today();st.notaData=true}   // compra no cartão: data de hoje e vai para a fatura certa
-    if(st.notaData&&o.data&&!ymOrig){ym=ehCartao(o.fonte)?mesDaFatura(o.fonte,o.data):o.data.slice(0,7);if(ym<INICIO)ym=INICIO}
+    if(st.notaData&&o.data&&!ymOrig){ym=ehCartao(o.fonte)?mesDaFatura(o.fonte,o.data):o.data.slice(0,7);if(ym<INICIO)ym=INICIO;if(ym<mesAberto())ym=mesAberto()}
     if(st.fotos.length)o.nota=true;
     if(ymOrig&&ymOrig!==ym)setMonth(ymOrig,monthLanc(ymOrig).filter(function(x){return x.id!==o.id}));
     var L=monthLanc(ym).slice();var i=L.findIndex(function(x){return x.id===o.id});if(i>=0)L[i]=o;else L.push(o);
