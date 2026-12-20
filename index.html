@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.20.99';
+const APP_VERSION = 'v2026.12.20.100';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -579,7 +579,10 @@ function mudaFontePrev(y,nf,orig){var o=Object.assign({},y),b=orig||y;o.fonte=nf
   if(ehCartao(nf)){if(!b.mvc)o.mvcPrev=!!b.prev;o.mvc=true;o.prev=true}
   else{if(b.mvc){o.prev=b.mvcPrev!=null?!!b.mvcPrev:true;delete o.mvc;delete o.mvcPrev}}
   return o}
-function palavrasItem(d){return String(d||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\(previsto\)/g,'').split(/[^a-z0-9]+/).filter(function(p){return p.length>=4&&!/^\d+$/.test(p)})}
+var APELIDO={contaja:'contador',fiber:'internet',hinova:'seguro'};   // mesma conta com outro nome na fatura
+function palavrasItem(d){var t=String(d||''),w=palavrasSo(t);(S.config.nomes||[]).forEach(function(r){if(r&&r.de&&t.toLowerCase().indexOf(String(r.de).toLowerCase())>=0)w=w.concat(palavrasSo(r.para))});
+  w.forEach(function(p){if(APELIDO[p])w=w.concat([APELIDO[p]])});return w}
+function palavrasSo(d){return String(d||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\(previsto\)/g,'').split(/[^a-z0-9]+/).filter(function(p){return p.length>=4&&!/^\d+$/.test(p)})}
 function calc(ym){
   var L=monthLanc(ym).concat(virtuais(ym));
   var imp={};L.forEach(function(x){if(x.orig==='fatura')imp[x.fonte]=1});
@@ -806,7 +809,7 @@ function conciliaFatura(fo,ym,R,seco,extra,pref,EX){pref=pref||'fnc27-';
     R.forEach(function(r){if(par[r.i])return;var rw=palavrasItem(r.desc),c=own.filter(function(x){return x.orig!=='fatura'&&!usado[x.id]&&(+x.valor||0)>0&&perto(x,r,5)&&palavrasItem(x.desc).some(function(p){return rw.indexOf(p)>=0})})
       .sort(function(p,q){return Math.abs(p.valor-r.valor)-Math.abs(q.valor-r.valor)});var e=c[0];if(e){usado[e.id]=1;par[r.i]=e;mant++}});
     // o que não está no CSV (até o último dia dele) sai: compra repetida, valor antigo, lançamento do banco que não veio
-    own.forEach(function(x){if(usado[x.id]||x.orig==='fatura'||(+x.valor||0)<=0)return;if(!x.data||x.data<=EX.ate)tirar[x.id]=1})}
+    own.forEach(function(x){if(usado[x.id]||x.orig==='fatura'||(!EX.negativos&&(+x.valor||0)<=0))return;if(!x.data||x.data<=EX.ate)tirar[x.id]=1})}
   own.forEach(function(x){if(x.orig==='fatura'&&!usado[x.id])tirar[x.id]=1});
   // linhas que o app criou do CSV e que agora têm um lançamento seu equivalente
   cand.forEach(function(x){if(fn(x)&&par[+String(x.id).slice(pref.length)])tirar[x.id]=1});
@@ -882,11 +885,34 @@ function faturaNC27g(){
   S.config.backupNC27g=bk;S.config.migracoes=mg.concat(['fatura-nc-2027-01-v7']);saveConfig();render();
   setTimeout(function(){abreAjusteNC27g()},600);
 }
-window.__nc27g=function(){if(db)return 'só no modo local';S.loaded=S.cfgOk=S.parcOk=true;S.booting=false;mvcPrevisto();faturaNC27g();return JSON.stringify(S.config.ajusteNC27g)};
+window.__nc27g=function(){if(db)return 'só no modo local';S.loaded=S.cfgOk=S.parcOk=true;S.booting=false;mvcPrevisto();faturaNC27g();faturaNC27h();return JSON.stringify(S.config.ajusteNC27g)};
+// v8: tela do Nubank de 20/12 (R$ 7.373,52) = CSV + Pg *Contaja R$ 137,00 + R$ 0,04 de arredondamento. Tira crédito/ajuste que não existe no banco.
+var NC27_BANCO=7373.52;
+function faturaNC27h(){
+  var mg=S.config.migracoes||[];if(mg.indexOf('fatura-nc-2027-01-v8')>=0||mg.indexOf('fatura-nc-2027-01-v7')<0||!S.loaded||!S.cfgOk||!S.parcOk||S.booting)return;
+  var fo='Nubank Casal',ym='2027-01',R=rowsDe(FNC27C.concat([['2026-12-20','Pg *Contaja Contabilid',137.0]]));
+  var antesL=monthLanc(ym).slice(),antesP=(S.parcelas||[]).slice(),antesT=totalCartaoApp(ym,fo);
+  var bk={em:today(),lanc:antesL,parcelas:antesP,banco:(S.config.bancoFatura||{})[ym+'|'+fo]||null};
+  conciliaParcelas(fo,ym,R,'pnc27c-');var f=conciliaFatura(fo,ym,R,false,0,'fnc27c-',{ate:'2026-12-20',negativos:true});
+  // linhas de "Ajuste de centavos" antigas deste cartão/mês saem; a Contaja entra na mesma categoria da conta prevista (Contador) e dá baixa nela
+  var prevC=monthLanc(ym).concat(virtuais(ym)).filter(function(x){return (x.prev||x.mvc)&&/contador|contaja/i.test(x.desc||'')})[0];
+  var tir=f.tiradosL.slice();
+  var N=monthLanc(ym).filter(function(x){if(x.fonte===fo&&/^Ajuste de centavos/.test(x.desc||'')){tir.push(x.desc+' '+x.valor);return false}return true}).map(function(x){return (prevC&&/contaja/i.test(x.desc||'')&&x.fonte===fo&&!x.prev)?Object.assign({},x,{cat:prevC.cat}):x});
+  var d=Math.round((NC27_BANCO-sum(N.filter(function(x){return x.fonte===fo&&x.tipo==='despesa'&&!x.prev&&!x.virt})))*100)/100;
+  if(Math.abs(d)>=0.005&&Math.abs(d)<0.5)N.push({id:'centavos-nubank-nc-'+ym,desc:'Arredondamento das parcelas (Nubank)',valor:d,tipo:'despesa',cat:'Taxas',fonte:fo,pessoa:'Casal',data:'2026-12-20',pago:false,fixa:false,orig:'manual'});
+  setMonth(ym,N);
+  var porId={};antesL.forEach(function(x){porId[x.id]=x});
+  var mud=N.filter(function(x){var a=porId[x.id];return a&&a.fonte===fo&&(Math.abs((+a.valor||0)-(+x.valor||0))>=0.005||(a.data||'')!==(x.data||''))}).map(function(x){var a=porId[x.id];return {d:x.desc,de:+a.valor||0,para:+x.valor||0,dd:a.data||'',pd:x.data||''}});
+  var nov=N.filter(function(x){return !porId[x.id]}).map(function(x){return x.desc+' ['+x.cat+'] '+x.valor});
+  S.config.ajusteNC27g={em:today(),total:totalCartaoApp(ym,fo),antes:antesT,novos:nov,tirados:tir,mudados:mud,banco:NC27_BANCO,titulo:'Nubank Casal igual ao app do Nubank'};
+  try{localStorage.setItem('cc-backup-nc27h',JSON.stringify(bk))}catch(e){}
+  S.config.backupNC27g=bk;S.config.migracoes=mg.concat(['fatura-nc-2027-01-v8']);saveConfig();render();
+  setTimeout(function(){abreAjusteNC27g()},600);
+}
 function abreAjusteNC27g(){var a=S.config.ajusteNC27g;if(!a)return;
   function lista(t,arr,fmt){return arr.length?h('details',{class:'card bloco',style:'padding:2px 12px'},h('summary',{class:'dhead',style:'margin:10px 0'},t+' ('+arr.length+') ▾'),arr.map(function(x){return h('div',{class:'s',style:'padding:5px 0;border-bottom:1px solid var(--line)'},fmt(x))})):null}
-  sheet([h('h2',null,'Nubank Casal igual ao CSV'),
-    h('div',{class:'hint',style:'margin:-4px 0 10px'},'Compras de janeiro (fatura aberta) conferidas com o CSV de 20/12: '+brl(a.antes)+' → '+brl(a.total)+'. Previstos e outros cartões não foram mexidos.'),
+  sheet([h('h2',null,a.titulo||'Nubank Casal igual ao CSV'),
+    h('div',{class:'hint',style:'margin:-4px 0 10px'},(a.banco?'Fatura de janeiro igual à tela do Nubank de 20/12 ('+brl(a.banco)+'): ':'Compras de janeiro (fatura aberta) conferidas com o CSV de 20/12: ')+brl(a.antes)+' → '+brl(a.total)+'. Previstos e outros cartões não foram mexidos.'),
     lista('Valor ou data corrigidos',a.mudados||[],function(x){return x.d+': '+(Math.abs(x.de-x.para)>=0.005?brl(x.de)+' → '+brl(x.para):brl(x.para))+(x.dd!==x.pd?' · data '+(x.dd?isoToBR(x.dd).slice(0,5):'—')+' → '+isoToBR(x.pd).slice(0,5):'')}),
     lista('Compras que faltavam',a.novos||[],function(x){return x}),
     lista('Tirados (não estão no CSV ou estavam repetidos)',a.tirados||[],function(x){return x}),
@@ -1012,7 +1038,7 @@ function limpaLixo(){ // remove compras criadas por engano com valor absurdo (li
   Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
   if(n)render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();fechaDez();mvcPrevisto();faturaNC27g();dataCobrado();assinDedupe();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();fechaDez();mvcPrevisto();faturaNC27g();faturaNC27h();dataCobrado();assinDedupe();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
@@ -3499,12 +3525,12 @@ function startSubs(){
   subsOff.forEach(function(f){try{f()}catch(e){}});subsOff=[];
   var lim=setTimeout(function(){if(!S.loaded)toast('Demorando para conectar. Os dados podem estar desatualizados.')},10000);
   function done(){S.loaded=true;clearTimeout(lim);updateHeader();processaAuto()}
-  subsOff.push(db.doc('casa/config').onSnapshot(function(s){if(s.exists){S.config=mergeCfg(s.data())}S.cfgOk=true;softRender();if(S.loaded){faturaNC27();mvcPrevisto();faturaNC27g()}},function(){}));
+  subsOff.push(db.doc('casa/config').onSnapshot(function(s){if(s.exists){S.config=mergeCfg(s.data())}S.cfgOk=true;softRender();if(S.loaded){faturaNC27();mvcPrevisto();faturaNC27g();faturaNC27h()}},function(){}));
   subsOff.push(db.doc('mercado/atual').onSnapshot(function(s){if(!s.exists)return;var r=s.data();if((r.upd||0)>(S.merc.upd||0)){S.merc={itens:r.itens||[],limite:r.limite||0,upd:r.upd||0,loja:r.loja,dataNota:r.dataNota,lista:r.lista||[],catalogo:r.catalogo||[],ultima:r.ultima||[],grupos:r.grupos||{},lojas:r.lojas||{},mes:r.mes,hist:r.hist||{}};pref('merc',S.merc);softRender()}
     else if((S.merc.upd||0)>(r.upd||0)&&!s.metadata.hasPendingWrites)save('mercado/atual',S.merc)},function(){}));
   subsOff.push(db.collection('inbox').onSnapshot(function(q){if(!S.loaded)return;q.docs.forEach(function(d){var r=d.data()||{};if(lancarAuto({valor:r.valor,desc:r.desc,cartao:r.cartao,quando:r.quando,id:'i'+d.id}))try{db.doc('inbox/'+d.id).delete()}catch(e){}})},function(){}));
   subsOff.push(db.doc('casa/openfinance').onSnapshot(function(s){S.of=s.exists?s.data():null;S.probs=null;ofAuto();softRender()},function(){}));
-  subsOff.push(db.doc('casa/parcelas').onSnapshot(function(s){S.parcelas=s.exists?(s.data().itens||[]):[];S.parcOk=true;softRender();if(S.loaded){faturaNC27();mvcPrevisto();faturaNC27g()}},function(){}));
+  subsOff.push(db.doc('casa/parcelas').onSnapshot(function(s){S.parcelas=s.exists?(s.data().itens||[]):[];S.parcOk=true;softRender();if(S.loaded){faturaNC27();mvcPrevisto();faturaNC27g();faturaNC27h()}},function(){}));
   subsOff.push(db.collection('meses').onSnapshot({includeMetadataChanges:true},function(q){var m={};q.docs.forEach(function(d){m[d.id]=d.data()});S.months=m;S.offline=!!q.metadata.fromCache&&!navigator.onLine;if(!q.metadata.fromCache)S.syncAt=Date.now();if(!q.metadata.fromCache)done();softRender()},function(){done()}));
 }
 /* ---------- Firebase ---------- */
