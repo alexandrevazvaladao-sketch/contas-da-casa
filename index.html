@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.20.96';
+const APP_VERSION = 'v2026.12.20.97';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -570,6 +570,8 @@ function editaGuardado(){
     h('div',{class:'foot'},h('button',{class:'b',onclick:function(){S.config.guardado={valor:parseVal(fV.value),em:today()};saveConfig();closeSheet();toast('Guardado atualizado.');render()}},'Salvar'))]);
   setTimeout(function(){try{fV.focus();fV.select()}catch(e){}},250);
 }
+// palavras que identificam um item pelo nome (sem acento, 4+ letras): "Ração Selena" -> racao, selena
+function palavrasItem(d){return String(d||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\(previsto\)/g,'').split(/[^a-z0-9]+/).filter(function(p){return p.length>=4&&!/^\d+$/.test(p)})}
 function calc(ym){
   var L=monthLanc(ym).concat(virtuais(ym));
   var imp={};L.forEach(function(x){if(x.orig==='fatura')imp[x.fonte]=1});
@@ -586,16 +588,28 @@ function calc(ym){
     L.forEach(function(x){if(x.tipo!=='despesa'||mkM.indexOf(x.cat)<0)return;if(x.prev||x.mvc){if(!fM[x.cat]){fM[x.cat]=x.fonte;vM[x.cat]=x.mvc}}else if(!x.virt)gM[x.cat]=(gM[x.cat]||0)+(+x.valor||0)});
     L=L.filter(function(x){return !((x.prev||x.mvc)&&x.tipo==='despesa'&&mkM.indexOf(x.cat)>=0)});
     mkM.forEach(function(k){var r=Math.round((+mtM[k]-(gM[k]||0))*100)/100;if(r>0.004)L.push({id:'meta-'+ym+'-'+k,desc:k+' (resta da meta)',cat:k,valor:r,tipo:'despesa',fonte:fM[k]||'',pessoa:'Casal',prev:true,mvc:vM[k]||undefined,metaSaldo:true,usado:Math.round((gM[k]||0)*100)/100,pago:false})})}
-  var real={};L.forEach(function(x){if(!x.prev&&!x.mvc&&x.tipo==='despesa'&&(x.orig!=='fatura'||(aberta[x.fonte]&&!ehParc(x)))&&x.orig!=='planilha'&&!x.adiant&&x.cat!=='Parcelas'&&x.cat!=='Fatura cartão')real[x.cat]=(real[x.cat]||0)+(+x.valor||0)});
+  // gasto real por categoria, item a item (para saber exatamente o que abateu cada previsto)
+  var pool={};L.forEach(function(x){if(!x.prev&&!x.mvc&&x.tipo==='despesa'&&(x.orig!=='fatura'||(aberta[x.fonte]&&!ehParc(x)))&&x.orig!=='planilha'&&!x.adiant&&x.cat!=='Parcelas'&&x.cat!=='Fatura cartão')(pool[x.cat]=pool[x.cat]||[]).push({x:x,resto:+x.valor||0})});
   // mensalidades (IA, assinaturas): só a cobrança do mesmo valor abate o previsto; uso a mais é gasto extra, não sai da mensalidade
   // um lançamento na mesma categoria com outro valor NÃO entra nem abate o fixo: é gasto a mais.
-  var rI={};L.forEach(function(x){if(MENS[x.cat]&&!x.prev&&!x.mvc&&x.tipo==='despesa'&&(x.orig!=='fatura'||(aberta[x.fonte]&&!ehParc(x)))&&x.orig!=='planilha')(rI[x.cat]=rI[x.cat]||[]).push(+x.valor||0)});
-  L=L.map(function(x){if(!MENS[x.cat]||!(x.prev||x.mvc)||x.tipo!=='despesa')return x;var v=+x.valor||0,lst=rI[x.cat]||[],k=-1;
-    lst.forEach(function(r,i){var d=Math.abs(r-v);if(d<=Math.max(0.5,v*0.1)&&(k<0||d<Math.abs(lst[k]-v)))k=i});
-    if(k<0)return Object.assign({},x,{mensal:true});var u=lst.splice(k,1)[0];if(real[x.cat])real[x.cat]-=u;return Object.assign({},x,{valor:0,usado:u,mensal:true})}).filter(function(x){return !(x.mensal&&x.usado&&x.valor<=0)});
+  L=L.map(function(x){if(!MENS[x.cat]||!(x.prev||x.mvc)||x.tipo!=='despesa')return x;var v=+x.valor||0,lst=(pool[x.cat]||[]).filter(function(e){return e.resto>0.004}),k=-1;
+    lst.forEach(function(e,i){var d=Math.abs(e.resto-v);if(d<=Math.max(0.5,v*0.1)&&(k<0||d<Math.abs(lst[k].resto-v)))k=i});
+    if(k<0)return Object.assign({},x,{mensal:true});var e=lst[k],u=e.resto;e.resto=0;return Object.assign({},x,{valor:0,usado:u,mensal:true,abateu:[{x:e.x,v:u}]})}).filter(function(x){return !(x.mensal&&x.usado&&x.valor<=0)});
   var temPrev={};L.forEach(function(x){if(x.prev||x.mvc)temPrev[x.cat]=1});
-  var mtC=mtM;if(temPrev['Gastos extras'])Object.keys(real).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras'&&mkM.indexOf(k)<0){real['Gastos extras']=(real['Gastos extras']||0)+real[k];delete real[k]}});
-  L=L.map(function(x){if(!(x.prev||x.mvc)||x.tipo!=='despesa'||x.cat==='Fatura cartão'||x.metaSaldo||x.mensal||!real[x.cat])return x;var usa=Math.min(real[x.cat],+x.valor||0);real[x.cat]-=usa;return Object.assign({},x,{valor:Math.round((x.valor-usa)*100)/100,usado:usa})}).filter(function(x){return !((x.prev||x.mvc)&&x.usado&&x.valor<=0)});
+  var mtC=mtM;if(temPrev['Gastos extras'])Object.keys(pool).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras'&&mkM.indexOf(k)<0){pool['Gastos extras']=(pool['Gastos extras']||[]).concat(pool[k]);delete pool[k]}});
+  // Cada lançamento abate o previsto do MESMO item (pelo nome: "Banho Selena" abate só "Banho…", nunca "Ração…"; o que passar é gasto a mais).
+  // Lançamento que não bate com nenhum nome só abate se a categoria tiver um previsto só (ex.: Supermercado, Gastos extras).
+  var elig=function(x){return (x.prev||x.mvc)&&x.tipo==='despesa'&&x.cat!=='Fatura cartão'&&!x.metaSaldo&&!x.mensal},pc={};L.forEach(function(x){if(elig(x))(pc[x.cat]=pc[x.cat]||[]).push(x)});
+  var rem={},ab={};
+  Object.keys(pc).forEach(function(k){var P=pc[k],es=(pool[k]||[]).filter(function(e){return e.resto>0.004});if(!es.length)return;
+    P.forEach(function(x){rem[x.id]=+x.valor||0;ab[x.id]=[]});
+    var pw=P.map(function(x){return palavrasItem(x.desc)}),dw=pw.map(function(w,i){return w.filter(function(p){return !pw.some(function(o,j){return j!==i&&o.indexOf(p)>=0})})});
+    es.forEach(function(e){var ew=palavrasItem(e.x.desc),i=-1;dw.forEach(function(w,j){if(i<0&&w.some(function(p){return ew.indexOf(p)>=0}))i=j});
+      if(i<0&&P.length>1){var nc=pw.map(function(w){return w.filter(function(p){return ew.indexOf(p)>=0}).length}),mx=Math.max.apply(null,nc);if(mx>0&&nc.filter(function(n){return n===mx}).length===1)i=nc.indexOf(mx)}
+      if(i<0&&P.length===1)i=0;if(i<0)return;   // não é de nenhum item: gasto a mais, não abate previsto
+      var x=P[i],usa=Math.min(e.resto,rem[x.id]);if(usa>0.004){rem[x.id]-=usa;ab[x.id].push({x:e.x,v:Math.round(usa*100)/100})}
+      if(P.length===1)e.resto-=usa;else e.resto=0})});
+  L=L.map(function(x){if(!elig(x)||!ab[x.id]||!ab[x.id].length)return x;var usa=Math.round(((+x.valor||0)-rem[x.id])*100)/100;return Object.assign({},x,{valor:Math.round(rem[x.id]*100)/100,usado:usa,abateu:ab[x.id]})}).filter(function(x){return !((x.prev||x.mvc)&&x.usado&&x.valor<=0)});
   var all=L.concat(proj);
   // Igual à planilha: investimento não entra nas despesas; "ainda sobra" = saldo + investimentos.
   var rec=all.filter(function(x){return x.tipo==='receita'}),des=all.filter(function(x){return x.tipo==='despesa'}),inv=all.filter(function(x){return x.tipo==='investimento'&&!(x.doGuardado&&x.cofre)});
@@ -1319,13 +1333,8 @@ function vAssin(root){
 }
 /* Toque numa conta: muda só o valor (e se está paga), sem formulário grande. */
 // De onde vem o valor "previsto": o que já foi gasto e abate dele, por categoria
-function previstoInfo(ym,x){
-  var L=monthLanc(ym).concat(virtuais(ym)),real={},itens={},temPrev={};
-  L.forEach(function(y){if(y.prev)temPrev[y.cat]=1;if(!y.prev&&y.tipo==='despesa'&&y.orig!=='fatura'&&y.orig!=='planilha'&&!y.adiant&&y.cat!=='Parcelas'&&y.cat!=='Fatura cartão'){real[y.cat]=(real[y.cat]||0)+(+y.valor||0);(itens[y.cat]=itens[y.cat]||[]).push(y)}});
-  var cats=[];
-  if(x.cat==='Gastos extras'){Object.keys(real).forEach(function(k){if(!temPrev[k]&&k!=='Gastos extras')cats.push(k)});if(real['Gastos extras'])cats.push('Gastos extras')}
-  else if(real[x.cat])cats.push(x.cat);
-  return cats.map(function(k){return {cat:k,valor:real[k],itens:itens[k]}}).sort(function(a,b){return b.valor-a.valor});
+function previstoInfo(ym,x){   // lançamentos que abateram este previsto, um a um (o mesmo cálculo da tela)
+  var y=calc(ym).L.filter(function(z){return z.id===x.id})[0];return (y&&y.abateu)||[];
 }
 /* Previstos que se repetem: o mês seguinte "herda" o último mês planejado. Para valer só neste mês, o seguinte guarda antes uma cópia do plano antigo. */
 function protegeProximo(ym){var nx=ymAdd(ym,1);if(!monthLanc(nx).some(planejado))materializa(nx)}
@@ -1412,14 +1421,16 @@ function editaRapido(x){
   sheet([h('h2',null,(x.desc||'').replace(/ \(previsto\)$/,'')),
     h('div',{class:'amt'},h('span',null,'R$'),fV),
     resumo,
-    (function(){if(rec||!(x.prev||usado0>0)||x.cat==='Fatura cartão')return null;
+    (function(){if(rec||!(x.prev||x.mvc||usado0>0)||x.cat==='Fatura cartão')return null;
       if(x.cat==='IA'||x.cat==='Assinaturas')return h('div',{style:'margin:2px 0 12px;padding:10px 12px;border-radius:14px;background:var(--card2,rgba(255,255,255,.06));font-size:14px;line-height:1.5'},h('div',{style:'font-weight:700;margin-bottom:2px'},'Valor fixo'),h('div',{class:'mut'},'É a mensalidade que se repete todo mês. Só a cobrança desse mesmo valor dá baixa nela; outros lançamentos de '+x.cat+' são gasto a mais e não abatem daqui.'));
-      var inf=previstoInfo(ym,x0),extra=x.cat==='Gastos extras';
+      var inf=previstoInfo(ym,x),extra=x.cat==='Gastos extras';
       return h('div',{style:'margin:2px 0 12px;padding:10px 12px;border-radius:14px;background:var(--card2,rgba(255,255,255,.06));font-size:14px;line-height:1.5'},
         h('div',{style:'font-weight:700;margin-bottom:2px'},'De onde vem esse valor'),
-        h('div',{class:'mut'},extra?'É a reserva para gastos que não têm linha própria (Casa, Restaurante, Saúde…). Cada compra dessas categorias abate daqui; o que sobra é o "resta do previsto".':'É o valor planejado para '+(x.cat||'esta conta')+'. Cada compra lançada nessa categoria abate dele; o que sobra é o "resta do previsto".'),
-        inf.length?h('div',{style:'margin-top:8px;font-weight:600'},'O que já abateu:'):h('div',{class:'mut',style:'margin-top:6px'},'Ainda nada foi gasto contra ele.'),
-        inf.map(function(r){return h('div',{class:'row',style:'min-height:0;padding:7px 0;cursor:pointer',onclick:function(){closeSheet();setTimeout(function(){S.aoFechar=function(){editaRapido(x0)};abreLista(icon(r.cat)+' '+r.cat,r.itens)},230)}},h('div',{class:'grow'},icon(r.cat)+' '+r.cat+' · '+r.itens.length+(r.itens.length===1?' compra':' compras')+' ›'),h('b',null,brl(r.valor)))}))})(),
+        h('div',{class:'mut'},extra?'É a reserva para gastos que não têm linha própria (Casa, Restaurante, Saúde…). Cada compra dessas categorias abate daqui; o que sobra é o "resta do previsto".':'É o valor planejado para '+(x.desc||x.cat||'esta conta').replace(/ \(previsto\)$/,'')+'. Só o que é deste item (pelo nome) abate dele; se for o único previsto de '+(x.cat||'categoria')+', qualquer compra dessa categoria abate. O resto conta como gasto a mais.'),
+        inf.length?h('div',{style:'margin-top:8px;font-weight:600'},'O que já abateu (toque para ver, mudar ou apagar):'):h('div',{class:'mut',style:'margin-top:6px'},'Ainda nada foi gasto contra ele.'),
+        inf.map(function(r){var y=r.x;return h('div',{class:'row',style:'min-height:0;padding:8px 0;cursor:pointer',onclick:function(){closeSheet();setTimeout(function(){S.aoFechar=function(){if(S.ym!==ym)return;var z=calc(ym).L.filter(function(q){return q.id===x.id})[0];if(z)editaRapido(z)};openForm(Object.assign({},y,{_ym:ym}))},230)}},
+          h('div',{class:'grow'},h('div',{class:'t',style:'white-space:normal'},(y.desc||'(sem descrição)')+' ›'),h('div',{class:'s'},[y.data?isoToBR(y.data).slice(0,5):'',y.cat,y.fonte,Math.abs((+y.valor||0)-r.v)>0.004?'compra de '+brl(+y.valor||0):''].filter(Boolean).join(' · '))),
+          h('b',null,brl(r.v)))}))})(),
     rec?null:h('label',{class:'chk',style:'font-size:17px;padding:8px 0'},fP,'Já paguei'),
     rep0?(function(){
       function pinta(){Object.keys(segB).forEach(function(k){segB[k].className='b'+(esc===k?'':' sec')});dica.textContent=esc==='mes'?'A mudança vale só neste mês. Os outros meses ficam como estavam.':(prox.length?'Vale também em '+prox.map(function(k){return MES3[+k.split('-')[1]-1]}).join(', ')+' e nos meses seguintes.':'Vale neste mês e nos meses seguintes.')}
@@ -1670,10 +1681,10 @@ function abreLista(titulo,get,sub,topo){
   sheet([h('h2',null,titulo),sub?h('div',{class:'hint',style:'margin:-6px 0 8px'},sub):null,topo?topo():null,
     L.length?null:h('div',{class:'mut',style:'padding:14px 0;text-align:center'},'Ainda não há gastos nesta categoria neste mês.'),
     h('div',{class:'row',style:'min-height:0;padding:4px 0'},h('div',{class:'grow s mut'},L.length+' lançamento'+(L.length===1?'':'s')),h('b',null,brl(tot))),
-    L.map(function(x){var ed=!x.virt&&!x.proj&&x.id&&x.tipo;return h('div',{class:'row',style:'min-height:0;padding:9px 0'+(ed?';cursor:pointer':''),onclick:ed?function(){closeSheet();setTimeout(function(){S.aoFechar=function(){abreLista(titulo,get,sub)};editaRapido(x)},120)}:null},
+    L.map(function(x){var ed=!x.proj&&x.id&&x.tipo,pv=x.prev||x.mvc||x.virt||x.metaSaldo;return h('div',{class:'row',style:'min-height:0;padding:9px 0'+(ed?';cursor:pointer':''),onclick:ed?function(){closeSheet();setTimeout(function(){S.aoFechar=function(){abreLista(titulo,get,sub,topo)};if(pv)editaRapido(x);else openForm(Object.assign({},x,{_ym:x._ym||S.ym}))},120)}:null},
       h('div',{class:'ic',style:'background:'+catColor(x.cat)+'22'},icon(x.cat)),
-      h('div',{class:'grow'},h('div',{class:'t',style:'white-space:normal'},x.desc||'(sem descrição)'),h('div',{class:'s'},[x.data?isoToBR(x.data).slice(0,5):'',x.cat,x.fonte].filter(Boolean).join(' · '))),
-      h('div',{class:'v'},brl(x.valor)))})]);
+      h('div',{class:'grow'},h('div',{class:'t',style:'white-space:normal'},x.desc||'(sem descrição)'),h('div',{class:'s'},[(x.prev||x.mvc||x.virt)?'previsto':'',x.data?isoToBR(x.data).slice(0,5):'',x.cat,x.fonte].filter(Boolean).join(' · '))),
+      h('div',{class:'v',style:(x.prev||x.mvc||x.virt)?'opacity:.75':''},brl(x.valor)))})]);
 }
 /* Ritmo: o ciclo de uma "conta do mês" vai do dia 2 do mês anterior ao dia 1 (fechamento do cartão). */
 /* Supermercado é uma compra grande no começo e depois pequenas: ritmo não faz sentido. */
@@ -1917,7 +1928,7 @@ function openForm(item,draft){
     if(item.metaSaldo){editaRapido(item);return}
     if(item.virt){var mpF=materializa(ymOrig),idF=mpF[item.id];item=idF?monthLanc(ymOrig).filter(function(y){return y.id===idF})[0]:null;if(!item){toast('Não achei essa conta. Nada foi mudado.');return}item=Object.assign({},item,{_ym:ymOrig})}
     else{var salvo=monthLanc(ymOrig).filter(function(y){return y.id===item.id})[0];if(salvo)item=Object.assign({},salvo,{_ym:ymOrig});else if(item.usado)item=Object.assign({},item,{valor:Math.round(((+item.valor||0)+(+item.usado||0))*100)/100})}
-    ['usado','mensal','virt'].forEach(function(k){delete item[k]});
+    ['usado','mensal','virt','abateu'].forEach(function(k){delete item[k]});
   }
   var defData=S.ym===ymNow()?today():S.ym+'-01';
   var it=Object.assign({tipo:'despesa',desc:'',valor:'',cat:S.last.cat||'',fonte:S.last.fonte||S.config.fontes[0]||'',pessoa:S.last.pessoa||'Casal',venc:'',pago:false,fixa:false,data:defData},item||d0||{});
@@ -1959,7 +1970,7 @@ function openForm(item,draft){
   function doSave(again){
     delete it._notif;
     var o=Object.assign({},it,{tipo:st.tipo,desc:fDesc.value.trim()||(st.tipo==='investimento'?'Guardado':st.cat)||'',valor:parseVal(fVal.value),cat:st.tipo==='investimento'?'Reserva de emergência':st.cat,fonte:st.tipo==='despesa'?st.fonte:'',pessoa:st.pessoa,data:fData.value,venc:fVenc.value,pago:fPago.checked,fixa:fFixa.checked});
-    delete o._ym;['usado','mensal','virt','metaSaldo'].forEach(function(k){delete o[k]});
+    delete o._ym;['usado','mensal','virt','metaSaldo','abateu'].forEach(function(k){delete o[k]});
     if(item&&(item.prev||item.mvc)&&o.tipo==='despesa'&&o.fonte!==item.fonte){if(ehCartao(o.fonte)){o.prev=false;o.mvc=true}else{delete o.mvc;if(item.mvc)o.prev=true}}   // previsto trocado de cartão continua previsto até tocar em "Foi cobrado"
     if(!o.valor){toast('Digite o valor.');fVal.focus();return}
     var parcNova=null;
