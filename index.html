@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2026.12.20.101';
+const APP_VERSION = 'v2026.12.23.102';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -914,6 +914,28 @@ function faturaNC27h(){
   S.config.backupNC27g=bk;S.config.migracoes=mg.concat(['fatura-nc-2027-01-v8']);saveConfig();render();
   setTimeout(function(){abreAjusteNC27g()},600);
 }
+// v102: compras de 21 e 22/12 do print do Nubank Casal. Só entra o que ainda não está no app (mesmo valor e data próxima = já lançado).
+var NC_PRINT_22DEZ=[['2026-12-22','iFood',57.38,'Ifood/Delivery'],['2026-12-22','Bella Milao',61.83,'Restaurante/Lazer'],['2026-12-22','Guerreiro Ferragista',57.90,'Casa'],['2026-12-22','So Injecao Distribuidora',36.07,'Carro/Manutenção'],['2026-12-22','Papelaria Encantada',4.75,'Outros'],['2026-12-21','Altonomo',12.00,'Outros'],['2026-12-21','Valori Ltda *P N Silva',70.38,'Restaurante/Lazer']];
+function lancaPrint22dez(){
+  var mg=S.config.migracoes||[];if(mg.indexOf('print-nc-22-12')>=0||mg.indexOf('fatura-nc-2027-01-v8')<0||!S.loaded||!S.cfgOk||S.booting)return;
+  var fo='Nubank Casal',usado={},porMes={},nov=[],ja=[];
+  if(!monthLanc('2027-01').length)return;   // meses ainda não chegaram: tenta na próxima
+  NC_PRINT_22DEZ.forEach(function(r,i){
+    var ym=mesDaFatura(fo,r[0]),id='print2212-'+i,achou=null;
+    [ym,ymAdd(ym,-1),ymAdd(ym,1)].forEach(function(m){monthLanc(m).forEach(function(x){
+      if(achou||usado[x.id]||x.fonte!==fo||x.tipo!=='despesa'||x.prev)return;
+      if(x.id===id||(Math.abs((+x.valor||0)-r[2])<=0.011&&(!x.data||Math.abs(Date.parse(x.data)-Date.parse(r[0]))<=3*864e5)))achou=x})});
+    if(achou){usado[achou.id]=1;ja.push(achou.desc+' '+brlRaw(r[2]));return}
+    (porMes[ym]=porMes[ym]||[]).push({id:id,desc:r[1],valor:r[2],tipo:'despesa',cat:r[3],fonte:fo,pessoa:'Casal',data:r[0],pago:false,fixa:false,orig:'manual'});
+    nov.push(r[1]+' '+brlRaw(r[2])+' · '+r[3]);
+  });
+  Object.keys(porMes).forEach(function(ym){setMonth(ym,monthLanc(ym).concat(porMes[ym]))});
+  S.config.migracoes=mg.concat(['print-nc-22-12']);saveConfig();render();
+  setTimeout(function(){sheet([h('h2',null,'Nubank Casal: compras de 21 e 22/12'),
+    nov.length?h('div',{class:'card bloco'},h('b',null,'Lançadas agora ('+nov.length+')'),nov.map(function(t){return h('div',{class:'s',style:'padding:5px 0'},t)})):h('div',{class:'hint'},'Nada faltava: todas já estavam no app.'),
+    ja.length?h('div',{class:'card bloco'},h('b',null,'Já estavam no app ('+ja.length+')'),ja.map(function(t){return h('div',{class:'s',style:'padding:5px 0'},t)})):null,
+    h('div',{class:'foot'},h('button',{class:'b',onclick:closeSheet},'Ok'))])},600);
+}
 function abreAjusteNC27g(){var a=S.config.ajusteNC27g;if(!a)return;
   function lista(t,arr,fmt){return arr.length?h('details',{class:'card bloco',style:'padding:2px 12px'},h('summary',{class:'dhead',style:'margin:10px 0'},t+' ('+arr.length+') ▾'),arr.map(function(x){return h('div',{class:'s',style:'padding:5px 0;border-bottom:1px solid var(--line)'},fmt(x))})):null}
   sheet([h('h2',null,a.titulo||'Nubank Casal igual ao CSV'),
@@ -1043,7 +1065,7 @@ function limpaLixo(){ // remove compras criadas por engano com valor absurdo (li
   Object.keys(S.months).forEach(function(ym){var L=monthLanc(ym),N=L.filter(function(x){return !((+x.valor||0)>1e8)});if(N.length!==L.length){n+=L.length-N.length;setMonth(ym,N)}});
   if(n)render();
 }
-function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();fechaDez();mvcPrevisto();faturaNC27g();faturaNC27h();dataCobrado();assinDedupe();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
+function processaAuto(){ajustesUnicos();notaMercado28();fixGuardadoDez();vencNubank();bancoNubank();limpaLixo();faturaNC27();faturaNC27f();faturaNI27();restauraAjNC();iaFixa();iaFixa2();fechaDez();mvcPrevisto();faturaNC27g();faturaNC27h();lancaPrint22dez();dataCobrado();assinDedupe();assinPrevistas();semPrevIfood();abreMesCerto();ofAuto();if(AUTO_PEND){var r=AUTO_PEND;AUTO_PEND=null;if(lancarAuto(r)){S.tab='inicio';render()}}}
 
 /* ---------- csv ---------- */
 function parseCSV(t){
@@ -3533,12 +3555,12 @@ function startSubs(){
   subsOff.forEach(function(f){try{f()}catch(e){}});subsOff=[];
   var lim=setTimeout(function(){if(!S.loaded)toast('Demorando para conectar. Os dados podem estar desatualizados.')},10000);
   function done(){S.loaded=true;clearTimeout(lim);updateHeader();processaAuto()}
-  subsOff.push(db.doc('casa/config').onSnapshot(function(s){if(s.exists){S.config=mergeCfg(s.data())}S.cfgOk=true;softRender();if(S.loaded){faturaNC27();mvcPrevisto();faturaNC27g();faturaNC27h()}},function(){}));
+  subsOff.push(db.doc('casa/config').onSnapshot(function(s){if(s.exists){S.config=mergeCfg(s.data())}S.cfgOk=true;softRender();if(S.loaded){faturaNC27();mvcPrevisto();faturaNC27g();faturaNC27h();lancaPrint22dez()}},function(){}));
   subsOff.push(db.doc('mercado/atual').onSnapshot(function(s){if(!s.exists)return;var r=s.data();if((r.upd||0)>(S.merc.upd||0)){S.merc={itens:r.itens||[],limite:r.limite||0,upd:r.upd||0,loja:r.loja,dataNota:r.dataNota,lista:r.lista||[],catalogo:r.catalogo||[],ultima:r.ultima||[],grupos:r.grupos||{},lojas:r.lojas||{},mes:r.mes,hist:r.hist||{}};pref('merc',S.merc);softRender()}
     else if((S.merc.upd||0)>(r.upd||0)&&!s.metadata.hasPendingWrites)save('mercado/atual',S.merc)},function(){}));
   subsOff.push(db.collection('inbox').onSnapshot(function(q){if(!S.loaded)return;q.docs.forEach(function(d){var r=d.data()||{};if(lancarAuto({valor:r.valor,desc:r.desc,cartao:r.cartao,quando:r.quando,id:'i'+d.id}))try{db.doc('inbox/'+d.id).delete()}catch(e){}})},function(){}));
   subsOff.push(db.doc('casa/openfinance').onSnapshot(function(s){S.of=s.exists?s.data():null;S.probs=null;ofAuto();softRender()},function(){}));
-  subsOff.push(db.doc('casa/parcelas').onSnapshot(function(s){S.parcelas=s.exists?(s.data().itens||[]):[];S.parcOk=true;softRender();if(S.loaded){faturaNC27();mvcPrevisto();faturaNC27g();faturaNC27h()}},function(){}));
+  subsOff.push(db.doc('casa/parcelas').onSnapshot(function(s){S.parcelas=s.exists?(s.data().itens||[]):[];S.parcOk=true;softRender();if(S.loaded){faturaNC27();mvcPrevisto();faturaNC27g();faturaNC27h();lancaPrint22dez()}},function(){}));
   subsOff.push(db.collection('meses').onSnapshot({includeMetadataChanges:true},function(q){var m={};q.docs.forEach(function(d){m[d.id]=d.data()});S.months=m;S.offline=!!q.metadata.fromCache&&!navigator.onLine;if(!q.metadata.fromCache)S.syncAt=Date.now();if(!q.metadata.fromCache)done();softRender()},function(){done()}));
 }
 /* ---------- Firebase ---------- */
@@ -3587,7 +3609,7 @@ function initFirebase(){
       window.location.replace(location.pathname+'?v='+encodeURIComponent(nova)+location.hash)})();
   }
   window.__checarVersao=function(){verificar()};
-  window.__cc=function(){return {calc:calc,fluxo:fluxo,saldoCofre:saldoCofre,totalCartaoApp:totalCartaoApp,parcelasDoMes:parcelasDoMes,saveParcelas:saveParcelas,saveConfig:saveConfig,S:S,monthLanc:monthLanc,setMonth:setMonth,ofRevisar:ofRevisar,mesDaFatura:mesDaFatura,ofFaturas:ofFaturas}};
+  window.__cc=function(){return {lancaPrint22dez:lancaPrint22dez,ofAuto:ofAuto,calc:calc,fluxo:fluxo,saldoCofre:saldoCofre,totalCartaoApp:totalCartaoApp,parcelasDoMes:parcelasDoMes,saveParcelas:saveParcelas,saveConfig:saveConfig,S:S,monthLanc:monthLanc,setMonth:setMonth,ofRevisar:ofRevisar,mesDaFatura:mesDaFatura,ofFaturas:ofFaturas}};
   function verificar(){
     if(verificando||recarregando||!navigator.onLine||typeof fetch!=='function')return;verificando=true;
     fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(txt){
