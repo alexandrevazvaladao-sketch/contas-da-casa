@@ -289,7 +289,7 @@ details summary::-webkit-details-marker{display:none}
 (function(){
 "use strict";
 // Versão do app: muda este texto a cada publicação. O app compara com o arquivo publicado e se atualiza sozinho.
-const APP_VERSION = 'v2027.01.01.104';
+const APP_VERSION = 'v2027.01.01.105';
 var MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 var MES3=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var SEMANA=['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
@@ -1306,7 +1306,7 @@ function render(){
   if(!ok){vLock(root);return}
   if(S.pendNovo){S.pendNovo=false;setTimeout(function(){openForm(null)},50)}
   var fn={inicio:vInicio,extrato:vExtrato,pagar:vPagar,mais:vMais,mercado:vMercado,guardado:vGuardado}[S.tab];
-  if(S.tab==='mais'&&S.sub)fn={nomes:vNomes,resumo:vResumo,conferir:vConferir,precos:vPrecos,assinaturas:vAssin,parcelas:vParc,fatura:vFat,boletos:vBol,ajustes:vCfg,pessoas:vPessoas,exportar:vExport}[S.sub]||vMais;
+  if(S.tab==='mais'&&S.sub)fn={consumo:vConsumo,nomes:vNomes,resumo:vResumo,conferir:vConferir,precos:vPrecos,assinaturas:vAssin,parcelas:vParc,fatura:vFat,boletos:vBol,ajustes:vCfg,pessoas:vPessoas,exportar:vExport}[S.sub]||vMais;
   fn(root);
   if(S.ultYm&&S.ultYm!==S.ym&&!S.animaTela){var dir=S.ym>S.ultYm?'vmd':'vme';root.classList.remove('vmd','vme');void root.offsetWidth;root.classList.add(dir);clearTimeout(render._m);render._m=setTimeout(function(){root.classList.remove('vmd','vme')},500)}
   S.ultYm=S.ym;
@@ -1356,6 +1356,7 @@ function vInicio(root){
   if(S.owner&&S.pedidos.length)root.append(cardPedidos());
   (function(){var cf=cardConferirInicio();if(cf)root.append(cf);var co=cardOfInicio();if(co)root.append(co);var cg=cardGastoHoje();if(cg)root.append(cg)})();
   root.append(h('button',{class:'b sec full',style:'margin:-4px 0 12px',onclick:abrePossoComprar},'🤔 Posso comprar isso?'));
+  root.append(h('button',{class:'b sec full',style:'margin:-4px 0 12px',onclick:function(){csmAbre(S.csm)}},'💡 Prever energia e água'));
   root.append(h('button',{class:'b sec full',style:'margin:-4px 0 12px',onclick:function(){S.tab='mais';S.sub='resumo';render();window.scrollTo(0,0)}},'📊 Resumo de '+mesNome.toLowerCase()));
   // contas do mês, uma linha por conta (como na planilha)
   var des=c.all.filter(function(x){return x.tipo==='despesa'}),grupos={},linhas=[];
@@ -1686,6 +1687,7 @@ function editaRapido(x){
     (!rec&&proxF.length)?h('label',{class:'chk',style:'font-size:14px'},fFm,'Mudar também em '+proxF.map(function(k){return MES3[+k.split('-')[1]-1]}).join(', ')):null,
     h('label',{class:'f'},'Nome',fN),
     bCob,
+    (!rec&&(x.cat==='Energia'||x.cat==='Água'))?h('button',{class:'b sec full',type:'button',style:'margin:2px 0 10px',onclick:function(){closeSheet();csmAbre(x.cat==='Água'?'agua':'energia')}},(x.cat==='Água'?'💧 Prever pelo hidrômetro':'💡 Prever pelo relógio')):null,
     (!rec&&x.cat==='Supermercado')?h('button',{class:'b sec full',type:'button',style:'margin:2px 0 10px',onclick:function(){closeSheet();popItens(ym)}},'🛒 Itens da compra e lista'):null,
     h('div',{class:'foot'},
       h('button',{class:'b red',style:'flex:0 0 auto',onclick:function(e){if(rep0){closeSheet();setTimeout(function(){apagaPrevisto(x,ym)},230);return}if(!e.currentTarget._c){e.currentTarget._c=1;e.currentTarget.textContent='Apagar?';return}setMonth(ym,monthLanc(ym).filter(function(y){return y.id!==x.id}));closeSheet();toast('Apagado.');render()}},'🗑'),
@@ -1900,7 +1902,7 @@ function vMais(root){
     h('div',{class:'hint',style:'margin:-6px 0 0'},'Vale só para este celular.')));
   if(false)root.append(h('div',{class:'card',style:'padding:12px 14px;display:flex;align-items:center;gap:10px'},h('div',{class:'grow'},h('div',{class:'t',style:'font-weight:700'},'🔒 Face ID ao abrir'),h('div',{class:'s',style:'white-space:normal'},bioAtivo()?'Ligado neste celular. Pede o Face ID ao abrir e quando volta depois de 5 minutos.':'Pede o Face ID para abrir o app neste celular.')),
     h('button',{class:'b '+(bioAtivo()?'sec':''),style:'flex:0 0 auto;width:auto;padding:8px 14px',onclick:function(){if(bioAtivo()){bioDesativar();render()}else bioAtivar().then(function(){render()})}},bioAtivo()?'Desligar':'Ligar')));
-  var items=[['📊','Resumo do mês','Cartões, gastos fora do normal e o que dá para adiantar','resumo'],['🔍','Conferir lançamentos','Acha repetidos e valores que podem estar errados','conferir'],['🤔','Posso comprar isso?','Simula a compra (à vista ou parcelada) nos próximos meses','__posso'],['🔁','Assinaturas e fixas','O que se repete todo mês e quanto dá por ano','assinaturas'],['📋','Extrato do mês','Todos os lançamentos, por dia','__extrato'],['🏷️','Nomes da fatura','Deixa os nomes das compras do seu jeito','nomes'],['🏷️','Preços dos produtos','Histórico de preço das notas lidas','precos'],['📆','Parcelas','Compras parceladas e projeção','parcelas'],['💳','Atualizar fatura do cartão','PDF, CSV, OFX, Excel ou print: troca o que o app tem','fatura'],['🧾','Boleto ou Pix','Cole o código e o valor/vencimento saem sozinhos','boletos'],['⬇️','Exportar mês (CSV)','Abre no Excel ou Google Planilhas','exportar'],['⚙️','Ajustes e backup','Cartões, categorias, metas','ajustes']];
+  var items=[['📊','Resumo do mês','Cartões, gastos fora do normal e o que dá para adiantar','resumo'],['🔍','Conferir lançamentos','Acha repetidos e valores que podem estar errados','conferir'],['🤔','Posso comprar isso?','Simula a compra (à vista ou parcelada) nos próximos meses','__posso'],['💡','Energia e água','Prevê a conta pela leitura do relógio e do hidrômetro','consumo'],['🔁','Assinaturas e fixas','O que se repete todo mês e quanto dá por ano','assinaturas'],['📋','Extrato do mês','Todos os lançamentos, por dia','__extrato'],['🏷️','Nomes da fatura','Deixa os nomes das compras do seu jeito','nomes'],['🏷️','Preços dos produtos','Histórico de preço das notas lidas','precos'],['📆','Parcelas','Compras parceladas e projeção','parcelas'],['💳','Atualizar fatura do cartão','PDF, CSV, OFX, Excel ou print: troca o que o app tem','fatura'],['🧾','Boleto ou Pix','Cole o código e o valor/vencimento saem sozinhos','boletos'],['⬇️','Exportar mês (CSV)','Abre no Excel ou Google Planilhas','exportar'],['⚙️','Ajustes e backup','Cartões, categorias, metas','ajustes']];
   var abreI=function(i){if(i[3]==='__posso'){abrePossoComprar();return}if(i[3]==='__extrato'){S.tab='extrato';S.sub=''}else if(i[3]==='__pagar'){S.tab='pagar';S.sub=''}else S.sub=i[3];render();window.scrollTo(0,0)};
   var busca=h('input',{type:'search',class:'search',placeholder:'Buscar no app (ex.: fatura, preços, backup)',value:S.qMenu||'',oninput:function(e){S.qMenu=e.target.value;filtra()}});
   root.append(busca);
@@ -1917,6 +1919,135 @@ function vMais(root){
   root.append(h('div',{class:'hint',style:'text-align:center'},'Dica: deslize para os lados na tela para trocar de mês.'));
   root.append(h('div',{class:'card',style:'padding:10px 14px;display:flex;align-items:center;gap:10px'},h('div',{class:'grow'},h('div',{class:'t'},'ℹ️ Versão do app'),h('div',{class:'s',style:'font-variant-numeric:tabular-nums'},APP_VERSION+(navigator.onLine?'':' · sem internet'))),h('button',{class:'b sec',style:'flex:0 0 auto;width:auto;padding:8px 12px',onclick:function(){toast('Procurando atualização…');setTimeout(function(){location.replace(location.pathname+'?v='+Date.now())},400)}},'🔄 Atualizar')));
 }
+/* ---------- Energia e água: prever a conta pela leitura do relógio / hidrômetro ----------
+   S.config.consumo={energia:{contas:[…],leituras:[…]},agua:{…}} (fica só no banco, nunca no código).
+   conta: {id,ref,leit,data,kwh,dias,valor,taxa,ajuste,venc,prox}  leitura: {id,data,valor}
+   taxa = iluminação pública (energia) ou taxa de lixo (água); ajuste = multa (+) ou crédito (−) daquela conta. */
+var CSM={energia:{nome:'Energia',cat:'Energia',ic:'💡',un:'kWh',med:'relógio',taxa:'Iluminação pública',peso:5,diaVenc:12},
+  agua:{nome:'Água',cat:'Água',ic:'💧',un:'m³',med:'hidrômetro',taxa:'Taxa de lixo da prefeitura',peso:7,diaVenc:1}};
+// Saneago, residencial normal só água, desde 01/04/2026 (Resolução Conjunta AGR/AR 1/2026). A última conta corrige a tabela se o preço mudar.
+var AGUA_FIXO=17.46,AGUA_FAIXAS=[[10,5.77],[15,6.51],[20,7.45],[25,8.45],[30,9.54],[40,10.89],[50,12.33],[1e9,14.06]];
+function aguaTabela(m3){var v=AGUA_FIXO,a=0;AGUA_FAIXAS.forEach(function(f){var q=Math.min(m3,f[0])-a;if(q>0)v+=q*f[1];a=f[0]});return v}
+function r2(v){return Math.round(v*100)/100}
+function csmDados(k){var c=(S.config.consumo||{})[k]||{};return {contas:(c.contas||[]).slice().sort(function(a,b){return a.data<b.data?-1:1}),leituras:(c.leituras||[]).slice().sort(function(a,b){return a.data<b.data?-1:a.data>b.data?1:0})}}
+function csmGrava(k,d){var u=(d.contas.slice().sort(function(a,b){return a.data<b.data?1:-1})[0]||{}).data||'';var o={};o[k]={contas:d.contas.slice(-36),leituras:d.leituras.filter(function(l){return l.data>u})};S.config.consumo=Object.assign({},S.config.consumo||{},o);saveConfig()}
+function somaDias(d,n){var p=d.split('-').map(Number);return new Date(Date.UTC(p[0],p[1]-1,p[2]+n)).toISOString().slice(0,10)}
+function difDias(a,b){return Math.round((Date.parse(b)-Date.parse(a))/864e5)}
+function csmValor(k,cons,ref){ // ref = conta que dá o preço
+  var base=(+ref.valor||0)-(+ref.taxa||0)-(+ref.ajuste||0),taxa=+ref.taxa||0;
+  if(k==='agua'){var f=base/aguaTabela(ref.kwh);return {total:r2(aguaTabela(cons)*f+taxa),uso:r2(aguaTabela(cons)*f),taxa:taxa}}
+  var p=base/ref.kwh;return {total:r2(cons*p+taxa),uso:r2(cons*p),taxa:taxa,preco:p}}
+function csmPreve(k){
+  var d=csmDados(k),C=d.contas,u=C[C.length-1],ref=C.filter(function(c){return c.valor!=null&&c.kwh>0&&(+c.valor-(+c.taxa||0)-(+c.ajuste||0))>0}).pop();
+  if(!u||!ref)return null;
+  var ult=C.slice(-3),media=ult.reduce(function(s,c){return s+c.kwh},0)/Math.max(1,ult.reduce(function(s,c){return s+c.dias},0));
+  var L=d.leituras.filter(function(l){return l.data>u.data}),l=L[L.length-1]||null,fim=u.prox&&u.prox>u.data?u.prox:somaDias(u.data,30);
+  var ymV=ymAdd(fim.slice(0,7),1),feito=l?Math.max(0,l.valor-u.leit):0,passou=l?difDias(u.data,l.data):0;if(l&&l.data>fim)fim=l.data;
+  var dias=difDias(u.data,fim),ritmo=(feito+media*CSM[k].peso)/(passou+CSM[k].peso),cons=Math.round(feito+ritmo*Math.max(0,dias-passou));
+  var v=csmValor(k,cons,ref);
+  return {u:u,ref:ref,l:l,L:L,feito:feito,passou:passou,fim:fim,dias:dias,ritmo:l?(passou?feito/passou:media):media,media:media,cons:cons,v:v,ym:ymV,venc:dataVenc(ymV,+String(u.venc||'').slice(8)||CSM[k].diaVenc),
+    agora:csmValor(k,Math.round(feito),ref)}}
+function csmItem(k,ym){ // a linha de Energia/Água daquele mês nas contas
+  var L=monthLanc(ym).concat(virtuais(ym)).filter(function(x){return x.cat===CSM[k].cat&&x.tipo==='despesa'&&x.orig!=='fatura'});
+  return L.filter(function(x){return x.prev||planejado(x)||x.fixa})[0]||L[0]||null}
+function csmAplica(k,ym,valor,real){
+  if(mesFechado(ym)){toast(ymLabel(ym)+' já foi finalizado. Não mudei nada.');return false}
+  var x=csmItem(k,ym),nm=CSM[k].nome;
+  if(x&&x.pago){toast(nm+' de '+ymLabel(ym).toLowerCase()+' já está paga. Não mudei o valor.');return false}
+  protegeProximo(ym);   // só este mês muda; os seguintes guardam o plano que tinham
+  if(x&&x.virt){var mp=materializa(ym);x=monthLanc(ym).filter(function(y){return y.id===mp[x.id]})[0]}
+  if(x)setMonth(ym,monthLanc(ym).map(function(y){return y.id===x.id?Object.assign({},y,{valor:valor}):y}));
+  else setMonth(ym,monthLanc(ym).concat([{id:uid(),desc:nm,valor:valor,tipo:'despesa',cat:CSM[k].cat,fonte:'Boleto/Pix',pessoa:'Casal',data:'',pago:false,fixa:false,naoRepete:true,prev:true,orig:'manual'}]));
+  vib();toast(nm+' de '+ymLabel(ym).toLowerCase()+(real?': ':' prevista em ')+brlRaw(valor)+'.');return true}
+function csmNum(v,k){return (+v||0).toLocaleString('pt-BR',{maximumFractionDigits:k==='agua'?1:0})}
+function csmAbre(k){S.csm=k;S.tab='mais';S.sub='consumo';render();window.scrollTo(0,0)}
+function vConsumo(root){
+  var k=S.csm==='agua'?'agua':'energia',K=CSM[k],d=csmDados(k),p=csmPreve(k);
+  root.append(back('Energia e água'));
+  root.append(h('div',{class:'seg'},Object.keys(CSM).map(function(q){return h('button',{type:'button',class:q===k?'on':'',onclick:function(){S.csm=q;vib();render()}},CSM[q].ic+' '+CSM[q].nome)})));
+  if(!p){root.append(h('div',{class:'card'},h('h3',null,'Falta a última conta'),h('div',{class:'hint',style:'margin-bottom:12px'},'Digite os dados da última conta de '+K.nome.toLowerCase()+'. Dela saem o preço e a leitura de onde o '+K.med+' partiu.'),h('button',{class:'b full',onclick:function(){csmConta(k,null)}},'＋ Adicionar conta')));return}
+  var it=csmItem(k,p.ym),mes=MESES[+p.ym.split('-')[1]-1].toLowerCase(),difU=p.u.valor!=null?p.v.total-(p.u.valor-(+p.u.ajuste||0)):0,fechou=today()>p.fim;
+  root.append(h('div',{class:'hero'},h('small',null,'Próxima conta de '+K.nome.toLowerCase()+' · vence '+isoToBR(p.venc)),
+    h('div',{class:'big',style:'cursor:pointer',onclick:function(){csmExplica(k)}},brl(p.v.total)),
+    h('div',{class:'two'},
+      h('div',{class:'tap',role:'button',onclick:function(){csmExplica(k)}},h('small',null,'Consumo previsto ›'),h('b',null,csmNum(p.cons,k)+' '+K.un)),
+      h('div',{class:'tap',role:'button',onclick:function(){p.L.length?csmLeituras(k):csmLeitura(k)}},h('small',null,p.l?'Gasto até '+isoToBR(p.l.data).slice(0,5)+' ›':'Gasto até agora ›'),h('b',null,p.l?csmNum(p.feito,k)+' '+K.un:'anotar leitura'))),
+    p.u.valor!=null?h('div',{class:'cmp'},Math.abs(difU)<1?'Quase igual à última conta':brl(Math.abs(difU))+(difU>0?' a mais':' a menos')+' que a última conta ('+brl(p.u.valor-(+p.u.ajuste||0))+')'):null));
+  if(fechou)root.append(h('div',{class:'card',style:'padding:12px 14px'},h('div',{class:'hint',style:'margin:0 0 10px'},'A leitura da empresa estava marcada para '+isoToBR(p.u.prox||p.fim)+'. Quando a conta chegar, adicione aqui para a previsão recomeçar.'),h('button',{class:'b sec full',onclick:function(){csmConta(k,null)}},'＋ A conta chegou')));
+  root.append(h('button',{class:'b full',style:'margin-bottom:10px',onclick:function(){csmLeitura(k)}},K.ic+' Anotar leitura do '+K.med));
+  if(it&&it.pago)root.append(h('div',{class:'hint',style:'text-align:center;margin-bottom:12px'},K.nome+' de '+mes+' já está paga.'));
+  else if(it&&Math.abs((+it.valor||0)-p.v.total)<0.005)root.append(h('div',{class:'hint',style:'text-align:center;margin-bottom:12px'},'✓ Este valor já é o previsto de '+mes+'.'));
+  else root.append(h('button',{class:'b sec full',style:'margin-bottom:6px',onclick:function(){if(csmAplica(k,p.ym,p.v.total))render()}},'Usar '+brl(p.v.total)+' como previsto de '+mes),
+    h('div',{class:'hint',style:'text-align:center;margin-bottom:12px'},it?'Hoje '+mes+' está com '+brl(it.valor)+' em '+K.nome+'. Só '+mes+' muda.':'Ainda não há '+K.nome+' em '+mes+'.'));
+  var CC=d.contas.slice().reverse().slice(0,13),mx=Math.max.apply(null,CC.map(function(c){return c.kwh}).concat([p.cons]));
+  var cd=h('div',{class:'card'},h('h3',null,'Contas anteriores',h('a',{onclick:function(){csmConta(k,null)}},'＋ Conta')));
+  function linha(t,s,kwh,v,fn,prev){return h('div',{class:'row',style:'cursor:pointer',onclick:fn},h('div',{class:'grow'},h('div',{class:'t'},t),h('div',{class:'s'},s),h('div',{class:'bar'},h('i',{style:'width:'+Math.round(kwh/mx*100)+'%;background:var(--acc)'+(prev?';opacity:.45':'')}))),h('div',{class:'v',style:prev?'opacity:.75':''},v))}
+  function rM(r){return MES3[+r.slice(5)-1].charAt(0).toUpperCase()+MES3[+r.slice(5)-1].slice(1)+'/'+r.slice(2,4)}
+  cd.append(linha(rM(p.fim.slice(0,7)),'previsto · '+csmNum(p.cons,k)+' '+K.un+' em '+p.dias+' dias',p.cons,brl(p.v.total),function(){csmExplica(k)},true));
+  CC.forEach(function(c){cd.append(linha(rM(c.ref),csmNum(c.kwh,k)+' '+K.un+' em '+c.dias+' dias'+(+c.ajuste?' · '+(c.ajuste>0?'extra ':'crédito ')+brl(Math.abs(c.ajuste)):''),c.kwh,c.valor==null?'—':brl(c.valor),function(){csmConta(k,c)}))});
+  root.append(cd);
+}
+function csmExplica(k){var p=csmPreve(k),K=CSM[k];if(!p)return;
+  sheet([h('h2',null,'De onde vem '+brl(p.v.total)),
+    kv('Última leitura da empresa ('+isoToBR(p.u.data).slice(0,5)+')',csmNum(p.u.leit,k)+' '+K.un),
+    p.l?kv('Sua leitura ('+isoToBR(p.l.data).slice(0,5)+')',csmNum(p.l.valor,k)+' '+K.un):null,
+    p.l?kv('Gasto em '+p.passou+(p.passou===1?' dia':' dias'),csmNum(p.feito,k)+' '+K.un):null,
+    p.l?kv('Seu ritmo por dia',p.ritmo.toLocaleString('pt-BR',{maximumFractionDigits:k==='agua'?2:1})+' '+K.un):null,
+    kv('Média das 3 últimas contas, por dia',p.media.toLocaleString('pt-BR',{maximumFractionDigits:k==='agua'?2:1})+' '+K.un),
+    kv('Próxima leitura da empresa',isoToBR(p.fim)),
+    kv('Consumo previsto ('+p.dias+' dias)',csmNum(p.cons,k)+' '+K.un),
+    h('div',{class:'kvs'},
+      k==='energia'?kv(csmNum(p.cons,k)+' kWh × '+brl(p.v.preco)+' com impostos',brl(p.v.uso)):kv('Água, com o custo mínimo fixo',brl(p.v.uso)),
+      kv(K.taxa,brl(p.v.taxa)),kv('Total previsto',brl(p.v.total))),
+    h('div',{class:'hint',style:'margin:10px 0'},(k==='energia'?'O preço do kWh vem da última conta ('+p.ref.ref.slice(5)+'/'+p.ref.ref.slice(0,4)+'). Imposto e bandeira mudam todo mês, então a conta real pode variar um pouco.':'A tabela é a da Saneago, acertada pela última conta. A conta é cobrada em m³ inteiros.')+(p.l?' Nos primeiros dias a média das contas pesa mais; depois vale o seu ritmo.':' Sem leitura sua, a previsão usa só a média das contas.')),
+    h('div',{class:'foot'},h('button',{class:'b',onclick:closeSheet},'Entendi'))])}
+function csmLeitura(k,ed){
+  var K=CSM[k],p=csmPreve(k),d=csmDados(k);if(!p){csmConta(k,null);return}
+  var fV=h('input',{type:'text',inputmode:'decimal',placeholder:String(p.l?p.l.valor:p.u.leit),value:ed?String(ed.valor).replace('.',','):'',autocomplete:'off'}),fD=h('input',{type:'date',value:ed?ed.data:today(),max:today()}),inf=h('div',{class:'hint',style:'margin:0 0 10px;min-height:40px'}),certo=false;
+  function valor(){return k==='energia'?(parseInt(fV.value.replace(/\D/g,''),10)||0):parseVal(fV.value)}   // no relógio de luz, ponto separa milhar
+  function pinta(){certo=false;var v=valor();inf.textContent=!fV.value?'A última conta parou em '+csmNum(p.u.leit,k)+' '+K.un+', no dia '+isoToBR(p.u.data)+'.':v<p.u.leit?'Menor que a leitura da última conta ('+csmNum(p.u.leit,k)+'). Confira os números.':'Gasto desde '+isoToBR(p.u.data).slice(0,5)+': '+csmNum(v-p.u.leit,k)+' '+K.un+'.'}
+  fV.addEventListener('input',pinta);pinta();
+  function salvar(){var v=valor(),dt=fD.value;
+    if(!fV.value){toast('Digite a leitura.');fV.focus();return}
+    if(!dt||dt<=p.u.data||dt>today()){toast('A data precisa ser depois de '+isoToBR(p.u.data)+' e até hoje.');return}
+    var R=d.leituras.filter(function(l){return l.data!==dt&&!(ed&&l.id===ed.id)}),ant=R.filter(function(l){return l.data>p.u.data&&l.data<dt}).pop(),dep=R.filter(function(l){return l.data>dt})[0];
+    if(v<(ant?ant.valor:p.u.leit)){toast('A leitura não pode ser menor que a anterior ('+csmNum(ant?ant.valor:p.u.leit,k)+').');return}
+    if(dep&&v>dep.valor){toast('Você já anotou '+csmNum(dep.valor,k)+' em '+isoToBR(dep.data)+'. Confira os números.');return}
+    var esp=p.media*difDias(p.u.data,dt);
+    if(!certo&&v-p.u.leit>esp*3+(k==='agua'?5:60)){certo=true;inf.textContent='Isso dá '+csmNum(v-p.u.leit,k)+' '+K.un+', bem mais que o normal. Se está certo, toque em Salvar de novo.';return}
+    csmGrava(k,{contas:d.contas,leituras:R.concat([{id:ed?ed.id:uid(),data:dt,valor:v}])});vib();closeSheet();var n=csmPreve(k);toast('Leitura salva. Previsão: '+brlRaw(n.v.total)+'.');render()}
+  sheet([h('h2',null,ed?'Mudar leitura':'Leitura do '+K.med),h('div',{class:'hint',style:'margin:-6px 0 12px'},k==='energia'?'Digite o número em kWh que aparece no visor do relógio.':'Digite os números pretos (m³). Os vermelhos são litros: se quiser, ponha depois da vírgula.'),
+    h('div',{class:'amt'},fV,h('span',null,K.un)),inf,h('label',{class:'f'},'Dia da leitura',fD),
+    h('div',{class:'foot'},ed?h('button',{class:'b red',style:'flex:0 0 auto','aria-label':'Apagar leitura',onclick:function(){csmGrava(k,{contas:d.contas,leituras:d.leituras.filter(function(l){return l.id!==ed.id})});closeSheet();toast('Leitura apagada.');render()}},'🗑'):null,h('button',{class:'b',onclick:salvar},'Salvar'))]);
+  setTimeout(function(){try{fV.focus()}catch(e){}},250)}
+function csmLeituras(k){var p=csmPreve(k),K=CSM[k];
+  sheet([h('h2',null,'Leituras desde a última conta'),p.L.slice().reverse().map(function(l){return h('div',{class:'row',style:'cursor:pointer',onclick:function(){closeSheet();setTimeout(function(){csmLeitura(k,l)},230)}},h('div',{class:'grow'},h('div',{class:'t'},csmNum(l.valor,k)+' '+K.un),h('div',{class:'s'},isoToBR(l.data)+' · gasto '+csmNum(l.valor-p.u.leit,k)+' '+K.un)),h('div',{class:'mut'},'›'))}),
+    h('div',{class:'foot'},h('button',{class:'b',onclick:function(){closeSheet();setTimeout(function(){csmLeitura(k)},230)}},'＋ Nova leitura'))])}
+function csmConta(k,ed){
+  var K=CSM[k],d=csmDados(k),outras=d.contas.filter(function(c){return !ed||c.id!==ed.id}),p=csmPreve(k),u=ed||{},ul=d.contas[d.contas.length-1]||{};
+  function br(v){return v==null||v===''?'':String(v).replace('.',',')}
+  var dt0=ed?ed.data:(ul.prox&&ul.prox<=today()?ul.prox:today());
+  function inp(v,ph){return h('input',{type:'text',inputmode:'decimal',value:br(v),placeholder:ph||'',autocomplete:'off'})}
+  var fV=inp(u.valor,'0,00'),fL=inp(u.leit,'leitura atual'),fC=inp(u.kwh,'consumo faturado'),fD=h('input',{type:'date',value:dt0}),fP=h('input',{type:'date',value:ed?(ed.prox||''):somaDias(dt0,30)}),fVe=h('input',{type:'date',value:ed?(ed.venc||''):dataVenc(ymAdd(dt0.slice(0,7),1),+String(ul.venc||'').slice(8)||K.diaVenc)}),
+    fT=inp(ed?u.taxa:ul.taxa,'0,00'),fA=h('input',{type:'text',value:br(ed?u.ajuste||'':''),placeholder:'0,00 (crédito com −)',autocomplete:'off'}),fU=h('input',{type:'checkbox'});fU.checked=!ed;
+  fL.addEventListener('input',function(){var a=outras.filter(function(c){return c.data<fD.value}).pop(),v=k==='energia'?parseInt(fL.value.replace(/\D/g,''),10):parseVal(fL.value);if(a&&v>=a.leit)fC.value=br(v-a.leit)});
+  fD.addEventListener('change',function(){if(ed||!fD.value)return;fP.value=somaDias(fD.value,30);fVe.value=dataVenc(ymAdd(fD.value.slice(0,7),1),+String(ul.venc||'').slice(8)||K.diaVenc)});
+  function salvar(){
+    var l=k==='energia'?(parseInt(fL.value.replace(/\D/g,''),10)||0):parseVal(fL.value),c=parseVal(fC.value),dt=fD.value,v=fV.value.trim()?parseVal(fV.value):null,aj=parseVal(fA.value)*(/^\s*[-−–]/.test(fA.value)&&parseVal(fA.value)>0?-1:1);
+    if(!l||!c||!dt||(v==null&&!ed)){toast('Preencha valor, leitura, consumo e data da leitura.');return}
+    if(outras.some(function(o){return o.ref===dt.slice(0,7)})){toast('Já existe uma conta de '+ymLabel(dt.slice(0,7)).toLowerCase()+'. Toque nela para mudar.');return}
+    var a=outras.filter(function(o){return o.data<dt}).pop();
+    if(a&&l<a.leit){toast('A leitura é menor que a da conta anterior ('+csmNum(a.leit,k)+').');return}
+    var n={id:ed?ed.id:uid(),ref:dt.slice(0,7),leit:l,data:dt,kwh:c,dias:a?difDias(a.data,dt):(ed?ed.dias:30),valor:v,taxa:parseVal(fT.value)||0,ajuste:aj||0,venc:fVe.value||'',prox:fP.value||''};
+    csmGrava(k,{contas:outras.concat([n]),leituras:d.leituras});closeSheet();
+    if(fU.checked&&v!=null&&n.venc)csmAplica(k,n.venc.slice(0,7),v,true);else toast('Conta salva.');render()}
+  sheet([h('h2',null,ed?K.nome+' de '+ymLabel(ed.ref).toLowerCase():'Nova conta de '+K.nome.toLowerCase()),
+    h('div',{class:'amt'},h('span',null,'R$'),fV),
+    h('div',{class:'grid2'},h('label',{class:'f'},'Leitura atual ('+K.un+')',fL),h('label',{class:'f'},'Consumo ('+K.un+')',fC),h('label',{class:'f'},'Data da leitura',fD),h('label',{class:'f'},'Próxima leitura',fP),h('label',{class:'f'},'Vencimento',fVe),h('label',{class:'f'},K.taxa,fT)),
+    h('label',{class:'f'},'Multa ou crédito que veio nesta conta',fA),
+    h('label',{class:'chk'},fU,'Pôr este valor nas contas do mês do vencimento'),
+    h('div',{class:'foot'},ed?h('button',{class:'b red',style:'flex:0 0 auto','aria-label':'Apagar conta',onclick:function(e){var b=e.currentTarget;if(!b._c){b._c=1;b.textContent='Apagar?';return}csmGrava(k,{contas:outras,leituras:d.leituras});closeSheet();toast('Conta apagada.');render()}},'🗑'):null,h('button',{class:'b',onclick:salvar},'Salvar'))])}
+
 /* ---------- Resumo do mês: cartões, gastos fora do normal e oportunidades ---------- */
 function abreLista(titulo,get,sub,topo){
   var itens=typeof get==='function'?get():get;
@@ -3864,7 +3995,7 @@ function initFirebase(){
       window.location.replace(location.pathname+'?v='+encodeURIComponent(nova)+location.hash)})();
   }
   window.__checarVersao=function(){verificar()};
-  window.__cc=function(){return {trocaFatura:trocaFatura,planoFat:planoFat,desfazFatura:desfazFatura,lerTextoFat:lerTextoFat,lerArquivoFat:lerArquivoFat,lancaPrint22dez:lancaPrint22dez,ofAuto:ofAuto,calc:calc,fluxo:fluxo,saldoCofre:saldoCofre,totalCartaoApp:totalCartaoApp,parcelasDoMes:parcelasDoMes,saveParcelas:saveParcelas,saveConfig:saveConfig,S:S,monthLanc:monthLanc,setMonth:setMonth,ofRevisar:ofRevisar,mesDaFatura:mesDaFatura,ofFaturas:ofFaturas}};
+  window.__cc=function(){return {csmPreve:csmPreve,csmValor:csmValor,csmDados:csmDados,trocaFatura:trocaFatura,planoFat:planoFat,desfazFatura:desfazFatura,lerTextoFat:lerTextoFat,lerArquivoFat:lerArquivoFat,lancaPrint22dez:lancaPrint22dez,ofAuto:ofAuto,calc:calc,fluxo:fluxo,saldoCofre:saldoCofre,totalCartaoApp:totalCartaoApp,parcelasDoMes:parcelasDoMes,saveParcelas:saveParcelas,saveConfig:saveConfig,S:S,monthLanc:monthLanc,setMonth:setMonth,ofRevisar:ofRevisar,mesDaFatura:mesDaFatura,ofFaturas:ofFaturas}};
   function verificar(){
     if(verificando||recarregando||!navigator.onLine||typeof fetch!=='function')return;verificando=true;
     fetch(location.pathname+'?_='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(txt){
