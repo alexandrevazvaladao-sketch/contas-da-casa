@@ -2,7 +2,7 @@
 
 App web (PWA) para o casal controlar as contas de casa: resumo do mês, extrato, contas a pagar,
 parcelas do cartão, modo Mercado (soma item a item + foto da nota), controle do iFood,
-leitura de boleto / Pix copia e cola / aviso do banco, importação da fatura CSV do Nubank e acerto do casal.
+leitura de boleto / Pix copia e cola / aviso do banco, troca da fatura do cartão por PDF, CSV, OFX, Excel ou print (pdf.js em `lib/`) e acerto do casal.
 
 - Hospedagem: GitHub Pages (arquivo único `index.html`).
 - Dados e login: Firebase (projeto `contas-da-casa-48988`), coleções `contas` e `contasMeses`.
